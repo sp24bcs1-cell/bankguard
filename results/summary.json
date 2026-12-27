@@ -1,0 +1,57 @@
+{
+  "sessions_main": 6313,
+  "attacks_main": 265,
+  "attack_share_main": 0.041976873118960874,
+  "sessions_unseen": 2325,
+  "attacks_unseen": 213,
+  "h1": {
+    "majority_accuracy": 0.9580231268810391,
+    "majority_weighted_f1": 0.937484648713943,
+    "Rules only": {
+      "weighted_f1": 0.9653196920236723,
+      "ci95": [
+        0.9612192867578793,
+        0.9693990307056289
+      ]
+    },
+    "ML only": {
+      "weighted_f1": 0.9937632073573982,
+      "ci95": [
+        0.9918031001641833,
+        0.9956268141898256
+      ]
+    },
+    "Hybrid": {
+      "weighted_f1": 0.9699394977825141,
+      "ci95": [
+        0.9665518742581058,
+        0.9734549093412983
+      ]
+    }
+  },
+  "h2": [
+    {
+      "comparison": "Hybrid vs Rules only",
+      "mean_difference": 0.06379492469424886,
+      "wins": 25,
+      "ties": 0,
+      "losses": 0,
+      "p_value": 5.960464477539063e-08,
+      "p_holm": 1.1920928955078125e-07
+    },
+    {
+      "comparison": "Hybrid vs ML only",
+      "mean_difference": -0.22039931899775098,
+      "wins": 0,
+      "ties": 0,
+      "losses": 25,
+      "p_value": 1.2279185361336645e-05,
+      "p_holm": 1.2279185361336645e-05
+    }
+  ],
+  "h3": {
+    "train": 4334,
+    "test": 1979,
+    "test_attacks": 87
+  }
+}

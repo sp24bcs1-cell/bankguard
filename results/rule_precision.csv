@@ -1,0 +1,5 @@
+rule,fired,on_attacks,on_normal,precision
+brute_force,124,53,71,0.4274193548387097
+credential_stuffing,42,42,0,1.0
+impossible_travel,167,82,85,0.49101796407185627
+abnormal_transfer,79,47,32,0.5949367088607594
