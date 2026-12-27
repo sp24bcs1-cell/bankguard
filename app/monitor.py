@@ -1,0 +1,86 @@
+"""Connects the API to the detection engine: log the event, score it, raise an alert if needed."""
+from dataclasses import dataclass
+from threading import Lock
+
+from fastapi import Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from detection import ml
+from detection.engine import Engine, Ev
+from detection.geo import COUNTRIES
+from detection.risk import band, risk_score
+from . import config, models
+
+FIELDS = ("timestamp", "event_type", "username", "ip", "device", "country", "amount_paisa", "payee")
+
+
+@dataclass
+class Assessment:
+    risk: float
+    band: str
+    session_id: str
+
+
+def client_info(request: Request) -> tuple[str, str, str]:
+    ip = request.client.host if request.client else "unknown"
+    device = request.headers.get("user-agent", "")
+    country = ""
+    if config.SIMULATION_MODE:
+        # Only for our simulator: headers let it pretend to be other IPs, devices and countries.
+        ip = request.headers.get("x-client-ip", ip)
+        device = request.headers.get("x-device", device)
+        country = request.headers.get("x-country", "")
+    # SQLite does not enforce String(45), so cut here. Unknown countries become "".
+    return ip[:45], device[:100], country if country in COUNTRIES else ""
+
+
+class Monitor:
+    def __init__(self):
+        self.engine = Engine()
+        self.detector = None
+        self.lock = Lock()  # FastAPI runs requests in parallel threads
+
+    def start(self, db: Session):
+        """Load the model and rebuild every customer's history from the audit log."""
+        self.detector = ml.load()
+        self.engine = Engine()
+        for row in db.scalars(select(models.Event).order_by(models.Event.timestamp, models.Event.id)):
+            self.engine.observe(Ev(**{f: getattr(row, f) for f in FIELDS}))
+
+    def record(self, db: Session, event_type: str, username: str, request: Request,
+               amount_paisa: int | None = None, payee: str = "") -> Assessment | None:
+        """Write one event to the audit log. Logins and transfers also get a risk score."""
+        ip, device, country = client_info(request)
+        event = models.Event(timestamp=models.utcnow(), event_type=event_type, username=username, ip=ip,
+                             device=device, country=country, amount_paisa=amount_paisa, payee=payee)
+        # One event at a time, so two parallel requests cannot open two alerts for one attack.
+        with self.lock:
+            verdict = self.engine.observe(Ev(**{f: getattr(event, f) for f in FIELDS}))
+            db.add(event)
+            result = self._assess(db, event, verdict) if verdict else None
+            db.commit()
+        return result
+
+    def _assess(self, db: Session, event: models.Event, verdict) -> Assessment:
+        ml_score = self.detector.score_one(verdict.features) if self.detector else None
+        event.risk = risk_score(verdict.rules, ml_score)
+        result = Assessment(event.risk, band(event.risk), verdict.session_id)
+        if result.band == "high":
+            self._alert(db, verdict, event, event.risk, ml_score)
+        return result
+
+    @staticmethod
+    def _alert(db, verdict, event, risk, ml_score):
+        """One open alert per attack session, updated as it grows: 500 guesses, not 500 alerts."""
+        alert = db.scalar(select(models.Alert).where(models.Alert.session_id == verdict.session_id,
+                                                     models.Alert.status == "open"))
+        if alert is None:
+            alert = models.Alert(session_id=verdict.session_id, risk=0)
+            db.add(alert)
+        alert.username, alert.ip, alert.country = event.username, event.ip, event.country
+        alert.risk, alert.ml_score = max(alert.risk, risk), ml_score
+        alert.rules, alert.features = sorted(verdict.rules), verdict.features
+
+
+monitor = Monitor()
