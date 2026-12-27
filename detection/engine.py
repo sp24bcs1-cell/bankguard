@@ -10,6 +10,7 @@ import hashlib
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from math import log
 from statistics import median
 
 from .geo import distance_km
@@ -18,6 +19,22 @@ from .rules import evaluate_rules
 SESSION_GAP = timedelta(minutes=30)
 SCORED = {"login_failed", "login_success", "transfer_requested"}
 NO_VALUE_SECONDS = 1800.0  # "never happened in this session" = the session gap
+MIN_HISTORY = 5            # fewer past logins or transfers than this: no opinion on what is usual
+
+
+def modified_z(amount: float, past: list) -> float:
+    """How far outside the customer's usual amounts? (Iglewicz and Hoaglin, NIST e-Handbook)
+
+    Median and MAD instead of average and standard deviation: one old, huge payment would spoil the
+    average. Logarithms, because the method expects a roughly symmetric spread and amounts have a
+    long tail upwards. Small amounts are never suspicious, so negative values become 0.
+    """
+    if len(past) < MIN_HISTORY:
+        return 0.0
+    logs = [log(a) for a in past]
+    middle = median(logs)
+    mad = max(median(abs(x - middle) for x in logs), 0.1)  # someone who always pays the same: no division by 0
+    return max(0.0, 0.6745 * (log(amount) - middle) / mad)
 
 
 @dataclass
@@ -35,8 +52,9 @@ class Ev:
 @dataclass
 class Account:
     """What is normal for one customer. Only trusted activity is learned (see _learn)."""
-    devices: set = field(default_factory=set)
-    countries: set = field(default_factory=set)
+    # 20 and 10 logins back are the default memory of Okta's new-device and new-country checks.
+    devices: deque = field(default_factory=lambda: deque(maxlen=20))
+    countries: deque = field(default_factory=lambda: deque(maxlen=10))
     login_hours: list = field(default_factory=list)
     last_login: tuple | None = None                      # (time, country)
     amounts: list = field(default_factory=list)
@@ -58,14 +76,14 @@ class Session:
     # Highest value seen so far in this session:
     peak: dict = field(default_factory=lambda: defaultdict(float))
     login_to_transfer: float = NO_VALUE_SECONDS
-    rules: dict = field(default_factory=dict)
+    rules: set = field(default_factory=set)
 
 
 @dataclass
 class Verdict:
     session_id: str
     features: dict
-    rules: dict   # rule name -> strength 0..1, every rule that fired in this session
+    rules: list   # names of all rules that fired in this session
 
 
 class Engine:
@@ -84,9 +102,8 @@ class Engine:
             return None
         s = self._session(e)
         signals = self._measure(s, e)
-        for name, strength in evaluate_rules(e.event_type, signals).items():
-            s.rules[name] = max(strength, s.rules.get(name, 0))
-        return Verdict(s.id, self._features(s), dict(s.rules))
+        s.rules.update(evaluate_rules(e.event_type, signals))
+        return Verdict(s.id, self._features(s), sorted(s.rules))
 
     # -- learning what is normal ----------------------------------------------
     def _learn(self, e: Ev):
@@ -97,8 +114,8 @@ class Engine:
         """
         if e.event_type == "login_confirmed":
             a = self.accounts[e.username]
-            a.devices.add(e.device)
-            a.countries.add(e.country)
+            a.devices.append(e.device)
+            a.countries.append(e.country)
             a.login_hours = (a.login_hours + [e.timestamp.hour])[-60:]
             a.last_login = (e.timestamp, e.country)
         elif e.event_type == "transfer_completed":
@@ -120,20 +137,22 @@ class Engine:
         """Update the session and return the raw signals that the rules look at."""
         now, a = e.timestamp, self.accounts[e.username]
         s.accounts.add(e.username)
-        sig = {"account_failures_10m": 0, "ip_failed_accounts_10m": 0, "travel_kmh": 0.0,
-               "amount_ratio": 0.0, "new_payee": False}
+        # Novelty, judged against history from before this event. No history = no verdict.
+        sig = {"account_failures_15m": 0, "ip_failed_accounts_10m": 0, "travel_kmh": 0.0,
+               "new_device": bool(a.devices) and e.device not in a.devices,
+               "new_country": bool(a.countries) and e.country not in a.countries,
+               "amount_ratio": 0.0, "amount_z": 0.0, "new_payee": False}
 
         def raise_peak(name, value):
             s.peak[name] = max(s.peak[name], float(value))
 
-        # Novelty, judged against history from before this event. No history = no verdict.
-        raise_peak("new_device", bool(a.devices) and e.device not in a.devices)
-        raise_peak("new_country", bool(a.countries) and e.country not in a.countries)
+        raise_peak("new_device", sig["new_device"])
+        raise_peak("new_country", sig["new_country"])
 
         if e.event_type.startswith("login"):
             s.attempts += 1
             s.attempt_times.append(now)
-            if len(a.login_hours) >= 5:
+            if len(a.login_hours) >= MIN_HISTORY:
                 near = sum(min((h - now.hour) % 24, (now.hour - h) % 24) <= 2 for h in a.login_hours)
                 raise_peak("unusual_hour", 1 - near / len(a.login_hours))
 
@@ -144,8 +163,8 @@ class Engine:
             by_ip.append((now, e.username))
             while by_ip[0][0] < now - timedelta(hours=1):
                 by_ip.popleft()
-            ten_min = now - timedelta(minutes=10)
-            sig["account_failures_10m"] = sum(t >= ten_min for t in a.failures)
+            ten_min, quarter = now - timedelta(minutes=10), now - timedelta(minutes=15)
+            sig["account_failures_15m"] = sum(t >= quarter for t in a.failures)
             sig["ip_failed_accounts_10m"] = len({u for t, u in by_ip if t >= ten_min})
             raise_peak("ip_failed_accounts_1h", len({u for _, u in by_ip}))
 
@@ -162,11 +181,12 @@ class Engine:
 
         if e.event_type == "transfer_requested":
             s.transfers += 1
-            # With fewer than 3 past transfers there is no "usual amount" yet, so the ratio is 1.
-            usual = median(a.amounts) if len(a.amounts) >= 3 else e.amount_paisa
+            usual = median(a.amounts) if len(a.amounts) >= MIN_HISTORY else e.amount_paisa
             sig["amount_ratio"] = e.amount_paisa / usual
+            sig["amount_z"] = modified_z(e.amount_paisa, a.amounts)
             sig["new_payee"] = bool(a.payees) and e.payee not in a.payees
             raise_peak("amount_ratio", sig["amount_ratio"])
+            raise_peak("amount_z", sig["amount_z"])
             raise_peak("new_payee", sig["new_payee"])
             if s.login_time:
                 s.login_to_transfer = min(s.login_to_transfer, (now - s.login_time).total_seconds())
@@ -188,6 +208,7 @@ class Engine:
             "unusual_hour": s.peak["unusual_hour"],
             "transfers": s.transfers,
             "amount_ratio": s.peak["amount_ratio"],
+            "amount_z": s.peak["amount_z"],
             "new_payee": s.peak["new_payee"],
             "login_to_transfer_s": s.login_to_transfer,
         }

@@ -3,9 +3,11 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
+from pydantic import ValidationError
 
 from app import config, models, security
 from app.database import SessionLocal
+from app.schemas import StaffIn
 from .conftest import PASSWORD
 
 
@@ -46,7 +48,7 @@ def test_password_is_stored_as_a_hash(client):
     assert PASSWORD not in stored and stored.startswith("$2b$")
 
 
-@pytest.mark.parametrize("password", ["short", "é" * 40])
+@pytest.mark.parametrize("password", ["short", "é" * 40, "1234567890101112", "passwordpassword", "alice-alice-alice"])
 def test_bad_passwords_are_refused_and_never_repeated(client, password):
     r = register(client, password=password)
     assert r.status_code == 422 and password not in r.text
@@ -116,6 +118,24 @@ def test_code_dies_after_three_wrong_tries(client, codes, force_risk):
     for _ in range(3):
         client.post("/login/otp", json={"challenge_id": challenge, "code": wrong})
     assert client.post("/login/otp", json={"challenge_id": challenge, "code": codes["alice"]}).status_code == 401
+
+
+def test_staff_password_needs_letters_and_numbers():
+    StaffIn(username="carol", password="maple-orbit-tulip-94")
+    with pytest.raises(ValidationError):
+        StaffIn(username="carol", password="maple-orbit-tulip-desk")
+
+
+def test_staff_account_locks_for_30_minutes(client, bank, codes, monkeypatch):
+    def attempt(i, password="wrong"):  # a new address every time, so the rate limit is not what stops it
+        return login(client, "carol", password, **{"x-client-ip": f"10.5.0.{i}"}).status_code
+
+    assert [attempt(i) for i in range(10)] == [401] * 10
+    assert attempt(11, PASSWORD) == 429  # even the right password has to wait
+    assert login(client, "alice").status_code == 200  # nobody else is affected
+    now = models.utcnow()
+    monkeypatch.setattr(models, "utcnow", lambda: now + timedelta(minutes=31))
+    assert attempt(12, PASSWORD) == 202
 
 
 def test_rate_limiter_window():

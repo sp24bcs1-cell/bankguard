@@ -22,23 +22,39 @@ def api(method: str, path: str, **kwargs):
         st.error("The API is not running. Start it with: uvicorn app.main:app")
         st.stop()
     if r.status_code == 401 and "token" in st.session_state:
-        del st.session_state["token"]  # expired after 30 minutes: show the sign-in form again
+        del st.session_state["token"]  # expired after 15 minutes: show the sign-in form again
         st.rerun()
     return r
 
 
 def sign_in():
     st.title("BankGuard")
+    if "challenge" in st.session_state:
+        return enter_code()
     with st.form("sign_in"):
         name = st.text_input("Analyst username")
         password = st.text_input("Password", type="password")
         if st.form_submit_button("Sign in"):
             r = api("POST", "/login", json={"username": name, "password": password})
+            if r.status_code == 202:  # password correct, staff always need a code as well
+                st.session_state.challenge = r.json()["challenge_id"]
+                st.rerun()
+            st.error("Too many attempts. Try again later." if r.status_code == 429 else "Sign-in failed.")
+
+
+def enter_code():
+    with st.form("code"):
+        code = st.text_input("One-time code", help="In this demo the code is printed in the bank's window.")
+        if st.form_submit_button("Confirm"):
+            r = api("POST", "/login/otp", json={"challenge_id": st.session_state.challenge, "code": code.strip()})
             if r.status_code == 200:
                 st.session_state.token = r.json()["access_token"]
+                del st.session_state["challenge"]
                 st.rerun()
-            st.error("This sign-in needs a one-time code. Try again from your usual device."
-                     if r.status_code == 202 else "Sign-in failed.")
+            st.error("Wrong or expired code.")
+    if st.button("Start again"):
+        del st.session_state["challenge"]
+        st.rerun()
 
 
 def alert_details(a: dict):

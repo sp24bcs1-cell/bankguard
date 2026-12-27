@@ -1,43 +1,49 @@
 """The four detection rules, mapped to MITRE ATT&CK.
 
->>> BASELINE WRITTEN BY CLAUDE. TOMAN: review it, then replace it with your own version. <<<
+Every limit below comes from a published source, listed in docs/STANDARDS.md. None of them was
+chosen by looking at our own results.
 
-Each rule needs two decisions from you, and you should be able to defend both in the viva:
-  1. the threshold: when does it fire?
-  2. the strength (0 to 1): how sure are you that it is an attack when it fires?
-     About 0.6 alone asks for a one-time code. About 0.7 or more alone freezes the transfer.
+"impact" is how bad it would be if the alarm is right. The scale is NIST SP 800-30 Rev. 1:
+100 = very high, 80 = high, 50 = moderate, 20 = low. WHERE each rule sits on it is our judgement.
 """
 
+FAILURES_PER_ACCOUNT = 10    # Microsoft security baseline 10/15/15; PCI DSS 8.3.4 allows at most 10
+ACCOUNTS_PER_IP = 10         # Elastic: credential stuffing = 10 or more users within 600 seconds
+TRAVEL_KMH = 805             # Okta's default limit for impossible travel (500 mph)
+AMOUNT_Z = 3.5               # NIST e-Handbook: a modified z-score above 3.5 marks an outlier
+
 RULES = {
-    "brute_force": {"attack": "T1110", "strength": 0.6,
-                    "why": "5 or more failed logins on one account within 10 minutes"},
-    "credential_stuffing": {"attack": "T1110.004", "strength": 0.8,
-                            "why": "one IP failed on 5 or more different accounts within 10 minutes"},
-    "impossible_travel": {"attack": "T1078", "strength": 0.6,
-                          "why": "two logins further apart than a passenger jet could travel"},
-    "abnormal_transfer": {"attack": "T1657", "strength": 0.6,
-                          "why": "5 or more times the usual amount, to a new payee"},
+    "brute_force": {"attack": "T1110", "impact": 50,
+                    "why": "10 or more failed logins on one account within 15 minutes"},
+    "credential_stuffing": {"attack": "T1110.004", "impact": 80,
+                            "why": "one IP failed on 10 or more different accounts within 10 minutes"},
+    "impossible_travel": {"attack": "T1078", "impact": 80,
+                          "why": "faster than a plane since the last login, on a new device in a new country"},
+    "abnormal_transfer": {"attack": "T1657", "impact": 100,
+                          "why": "far outside this customer's usual amounts, and to a new payee"},
 }
 
 
-def evaluate_rules(event_type: str, sig: dict) -> dict:
-    """Return {rule name: strength} for every rule that fires on this event."""
+def evaluate_rules(event_type: str, sig: dict) -> list[str]:
+    """Return the names of all rules that fire on this event."""
     fired = []
 
     # Counted per account, so it still works when the attacker changes IP address.
-    if event_type == "login_failed" and sig["account_failures_10m"] >= 5:
+    if event_type == "login_failed" and sig["account_failures_15m"] >= FAILURES_PER_ACCOUNT:
         fired.append("brute_force")
 
     # Counted per IP. Many different accounts from one address is not a forgetful customer.
-    if event_type == "login_failed" and sig["ip_failed_accounts_10m"] >= 5:
+    if event_type == "login_failed" and sig["ip_failed_accounts_10m"] >= ACCOUNTS_PER_IP:
         fired.append("credential_stuffing")
 
-    # Airliners cruise at roughly 900 km/h. Weak spot: a customer who switches on a VPN.
-    if event_type == "login_success" and sig["travel_kmh"] > 900:
+    # Speed alone also flags customers who switch on a VPN. US bank guidance (FFIEC 2021) calls
+    # location and device checks ineffective when used alone, so this rule needs both to be new.
+    if (event_type == "login_success" and sig["travel_kmh"] > TRAVEL_KMH
+            and sig["new_country"] and sig["new_device"]):
         fired.append("impossible_travel")
 
     # Both conditions are needed: people do sometimes send a lot of money to a known payee.
-    if event_type == "transfer_requested" and sig["amount_ratio"] >= 5 and sig["new_payee"]:
+    if event_type == "transfer_requested" and sig["amount_z"] > AMOUNT_Z and sig["new_payee"]:
         fired.append("abnormal_transfer")
 
-    return {name: RULES[name]["strength"] for name in fired}
+    return fired

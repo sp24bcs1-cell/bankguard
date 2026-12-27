@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import main, models, monitor, otp, security  # noqa: E402
 from app.database import Base, SessionLocal, engine  # noqa: E402
 
-PASSWORD = "correct-horse-battery"
+PASSWORD = "correct-horse-battery-7"
 
 
 @pytest.fixture
@@ -45,8 +45,15 @@ def force_risk(monkeypatch):
     return lambda value: monkeypatch.setattr(monitor, "risk_score", lambda rules, ml: value)
 
 
+def staff_login(client, codes, name="carol"):
+    """Staff always need the password AND a one-time code."""
+    first = client.post("/login", json={"username": name, "password": PASSWORD})
+    assert first.status_code == 202 and "access_token" not in first.json()
+    return client.post("/login/otp", json={"challenge_id": first.json()["challenge_id"], "code": codes[name]})
+
+
 @pytest.fixture
-def bank(client, force_risk):
+def bank(client, codes, force_risk):
     """Alice, Bob and an analyst, all logged in. Returns {name: auth header}."""
     force_risk(0)
     for name in ("alice", "bob", "carol"):
@@ -54,6 +61,6 @@ def bank(client, force_risk):
     with SessionLocal() as db:
         db.query(models.User).filter_by(username="carol").update({"role": "analyst"})
         db.commit()
-    return {n: {"Authorization": "Bearer " + client.post(
-        "/login", json={"username": n, "password": PASSWORD}).json()["access_token"]}
-        for n in ("alice", "bob", "carol")}
+    replies = {n: client.post("/login", json={"username": n, "password": PASSWORD}) for n in ("alice", "bob")}
+    replies["carol"] = staff_login(client, codes)
+    return {n: {"Authorization": "Bearer " + r.json()["access_token"]} for n, r in replies.items()}

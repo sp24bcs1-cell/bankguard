@@ -14,7 +14,7 @@ from scipy.stats import wilcoxon
 from simulator.generate import build_sessions, simulate
 from .evaluate import MAIN_DETECTORS, all_scores, metrics
 
-SEEDS = range(101, 111)
+SEEDS = range(201, 211)
 
 
 def one_world(seed: int) -> list[dict]:

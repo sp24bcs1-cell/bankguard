@@ -29,10 +29,6 @@ FOLDS, REPEATS = 5, 5
 MAIN_DETECTORS = ["Rules only", "ML only", "Hybrid"]
 
 
-def rule_dict(text: str) -> dict:
-    return {name: RULES[name]["strength"] for name in text.split("|") if name}
-
-
 def forest_only(columns, train, test, seed):
     forest = Detector(columns, seed).rf.fit(train[columns].to_numpy(float), train["label"])
     return forest.predict_proba(test[columns].to_numpy(float))[:, 1]
@@ -58,16 +54,16 @@ def rule_precision(df: pd.DataFrame) -> pd.DataFrame:
 def all_scores(train: pd.DataFrame, test: pd.DataFrame, seed: int) -> dict:
     """Fit on train only, then return {detector: (score 0..1 for each test row, threshold)}."""
     y = train["label"].to_numpy()
-    model = Detector(BEHAVIOURAL, seed).fit(train, y)
+    model = Detector(BEHAVIOURAL, seed).fit(train, y).learn_trust(train["rules"], y)
     forest, anomaly = model.parts(test)
     ml = model.score(test)
-    fired = [rule_dict(r) for r in test["rules"]]
-    hybrid = np.array([risk_score(r, m) for r, m in zip(fired, ml)]) / 100
+    fired = [[r for r in text.split("|") if r] for text in test["rules"]]
+    hybrid = np.array([risk_score(r, m, model.trust) for r, m in zip(fired, ml)]) / 100
     leaky = forest_only(BEHAVIOURAL + IDENTIFIERS, train, test, seed)
     ids = forest_only(IDENTIFIERS, train, test, seed)
     act = MEDIUM / 100
     return {
-        "Rules only": (np.array([rules_strength(r) for r in fired]), act),
+        "Rules only": (np.array([rules_strength(r, model.trust) for r in fired]), act),
         "ML only": (ml, act),
         "Hybrid": (hybrid, act),
         "Random Forest alone": (forest, 0.5),

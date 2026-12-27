@@ -63,8 +63,10 @@ class Monitor:
         return result
 
     def _assess(self, db: Session, event: models.Event, verdict) -> Assessment:
-        ml_score = self.detector.score_one(verdict.features) if self.detector else None
-        event.risk = risk_score(verdict.rules, ml_score)
+        if self.detector:
+            event.risk, ml_score = self.detector.risk(verdict.rules, verdict.features)
+        else:
+            event.risk, ml_score = risk_score(verdict.rules, None), None
         result = Assessment(event.risk, band(event.risk), verdict.session_id)
         if result.band == "high":
             self._alert(db, verdict, event, event.risk, ml_score)
@@ -80,7 +82,7 @@ class Monitor:
             db.add(alert)
         alert.username, alert.ip, alert.country = event.username, event.ip, event.country
         alert.risk, alert.ml_score = max(alert.risk, risk), ml_score
-        alert.rules, alert.features = sorted(verdict.rules), verdict.features
+        alert.rules, alert.features = verdict.rules, verdict.features
 
 
 monitor = Monitor()

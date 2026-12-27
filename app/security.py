@@ -12,7 +12,7 @@ import jwt
 from .config import SECRET_KEY
 
 ALGORITHM = "HS256"
-TOKEN_MINUTES = 30
+TOKEN_MINUTES = 15  # PCI DSS 8.2.8: staff must log in again after at most 15 idle minutes
 
 
 # --- passwords ---------------------------------------------------------------

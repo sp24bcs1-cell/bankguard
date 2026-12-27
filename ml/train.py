@@ -13,8 +13,11 @@ from .evaluate import load_sessions
 def main():
     data = load_sessions(Path("data"))
     data = data[data["period"] == "main"]
-    save(Detector(BEHAVIOURAL).fit(data, data["label"].to_numpy()))
+    labels = data["label"].to_numpy()
+    detector = Detector(BEHAVIOURAL).fit(data, labels).learn_trust(data["rules"], labels)
+    save(detector)
     print(f"Trained on {len(data)} sessions ({int(data['label'].sum())} attacks). Saved {MODEL_PATH}")
+    print("Rule confidence:", ", ".join(f"{name} {c:.2f}" for name, c in detector.trust.items()))
 
 
 if __name__ == "__main__":

@@ -230,4 +230,5 @@ __pycache__/
 models/
 data/*
 !data/sessions.csv
+!data/real_logins.csv.gz
 results/dev/

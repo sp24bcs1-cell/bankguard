@@ -1,0 +1,4 @@
+rule,takeovers_caught,takeovers,false_positive_rate
+brute_force,0,86,0.002385410920053769
+credential_stuffing,0,86,0.00022533197616143093
+impossible_travel,2,86,0.0003341129301703976

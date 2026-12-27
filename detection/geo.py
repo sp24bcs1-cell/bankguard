@@ -1,12 +1,13 @@
-"""Approximate capital-city coordinates, used to estimate travel speed between two logins."""
-from math import asin, cos, radians, sin, sqrt
+"""The middle of each country, used to estimate travel speed between two logins.
 
-COUNTRIES = {
-    "PK": (33.7, 73.1), "AE": (24.5, 54.4), "SA": (24.7, 46.7), "QA": (25.3, 51.5),
-    "TR": (39.9, 32.9), "GB": (51.5, -0.1), "DE": (52.5, 13.4), "US": (38.9, -77.0),
-    "CN": (39.9, 116.4), "RU": (55.8, 37.6), "NG": (9.1, 7.4), "BR": (-15.8, -47.9),
-    "VN": (21.0, 105.8), "NL": (52.4, 4.9),
-}
+countries.csv comes from the open "world-countries" dataset (github.com/mledoze/countries, ODbL 1.0).
+"""
+import csv
+from math import asin, cos, radians, sin, sqrt
+from pathlib import Path
+
+with open(Path(__file__).with_name("countries.csv"), encoding="utf-8") as f:
+    COUNTRIES = {row["country"]: (float(row["lat"]), float(row["lon"])) for row in csv.DictReader(f)}
 
 
 def distance_km(a: str, b: str) -> float:

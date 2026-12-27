@@ -4,6 +4,7 @@ There is no web page for this on purpose. If the API could create analysts, atta
 """
 from getpass import getpass
 
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from . import models, schemas, security
@@ -12,8 +13,11 @@ from .database import Base, SessionLocal, engine
 
 def main():
     Base.metadata.create_all(bind=engine)
-    data = schemas.RegisterIn(username=input("Analyst username: "),
-                              password=getpass("Password, at least 12 characters (hidden while you type): "))
+    try:
+        data = schemas.StaffIn(username=input("Analyst username: "), password=getpass(
+            "Password, at least 15 characters with letters and numbers (hidden while you type): "))
+    except ValidationError as error:  # show only the reason: the full error repeats the password
+        raise SystemExit("\n".join(f"{e['loc'][-1]}: {e['msg']}" for e in error.errors()))
     with SessionLocal() as db:
         if db.scalar(select(models.User).where(models.User.username == data.username)):
             raise SystemExit("That username is already taken.")

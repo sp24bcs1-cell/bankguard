@@ -98,9 +98,11 @@ def ask_groq(facts: str) -> str | None:
             header = response.headers.get("retry-after", "") if response is not None else ""
             wait = float(header) if header.replace(".", "", 1).isdigit() else 2.0 ** attempt
             if attempt == MAX_TRIES - 1 or wait > 10:
+                print(f"[Groq] {type(error).__name__}, using the template instead", flush=True)
                 return None
             time.sleep(wait)
-        except groq.APIError:  # wrong key, retired model, bad request: trying again will not help
+        except groq.APIError as error:  # wrong key, retired model, bad request: trying again will not help
+            print(f"[Groq] {type(error).__name__}, using the template instead", flush=True)
             return None
     return None
 

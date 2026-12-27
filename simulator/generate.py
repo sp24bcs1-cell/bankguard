@@ -82,7 +82,7 @@ def build_sessions(log) -> pd.DataFrame:
             # Sessions of one campaign must stay together when the data is split.
             "group": campaign or old.get("group", "") or verdict.session_id,
             **verdict.features,
-            "rules": "|".join(sorted(verdict.rules)),
+            "rules": "|".join(verdict.rules),
             # For analysis only: does the session touch at least one account that really exists?
             "real_account": int(e.username.startswith("cust") or old.get("real_account", 0)),
             # Identifiers, only for the deliberately leaky baseline:
@@ -99,7 +99,7 @@ def build_sessions(log) -> pd.DataFrame:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=int, default=2027)
     p.add_argument("--out", type=Path, default=Path("data"))
     a = p.parse_args()
     a.out.mkdir(exist_ok=True)

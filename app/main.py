@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -70,6 +71,21 @@ def register(data: schemas.RegisterIn, request: Request, db: Session = Depends(g
     return {"message": "Account created"}
 
 
+def staff_locked(db: Session, username: str) -> bool:
+    """PCI DSS 8.3.4 for staff accounts: 10 wrong passwords lock the account for 30 minutes.
+
+    Customers are not locked, or anyone could shut them out by typing wrong passwords. They are
+    protected by the rate limits, the brute-force rule and the one-time code instead.
+    """
+    event = models.Event
+    last_login = db.scalar(select(func.max(event.timestamp)).where(
+        event.username == username, event.event_type == "login_confirmed")) or datetime.min
+    failures = db.scalars(select(event.timestamp).where(
+        event.username == username, event.event_type == "login_failed", event.timestamp > last_login)
+        .order_by(event.timestamp.desc()).limit(10)).all()
+    return len(failures) == 10 and models.utcnow() - failures[0] < timedelta(minutes=30)
+
+
 @app.post("/login")
 def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)):
     ip = client_info(request)[0]
@@ -77,6 +93,9 @@ def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)
     limit(security.login_per_account, f"{ip}|{data.username}")
 
     user = db.scalar(select(models.User).where(models.User.username == data.username))
+    is_staff = user is not None and user.role == "analyst"
+    if is_staff and staff_locked(db, user.username):
+        raise HTTPException(429, "Too many requests. Please try again later.")
     hashed = user.password_hash if user else security.DUMMY_HASH
     ok = security.verify_password(data.password, hashed) and user is not None
     result = monitor.record(db, "login_success" if ok else "login_failed", data.username, request)
@@ -84,8 +103,9 @@ def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)
         raise HTTPException(401, "Invalid username or password")
 
     # A risky login is never simply blocked: that would let an attacker lock out real customers.
-    # The person has to prove who they are with a one-time code instead.
-    if result.band != "low":
+    # The person has to prove who they are with a one-time code instead. Staff always need one (PCI
+    # DSS 8.4), because an analyst can release frozen money.
+    if is_staff or result.band != "low":
         return JSONResponse(status_code=202, content={
             "otp_required": True, "challenge_id": otp.create(db, user.username, "login")})
     monitor.record(db, "login_confirmed", user.username, request)
