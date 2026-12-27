@@ -7,6 +7,7 @@ Text in [square brackets] is for Toman to write.
 | Real-world problem | Account takeover and fraudulent transfers in online banking (paper, section 1) |
 | Own contribution | [Say which rules, risk formula and features you designed or changed, and why.] |
 | Role of AI, and the model or API used | See "Role of AI" below |
+| Tested on real data | Real card payments, and logins modelled on a real service ([STANDARDS.md](STANDARDS.md), "Real data") |
 | Practical implementation | Running API, attack simulator, dashboard and tests (README, "Run the demo") |
 
 ## Role of AI

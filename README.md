@@ -1,14 +1,16 @@
 # BankGuard
 
 Hybrid rule and machine learning detection of account takeover and fraudulent transfers for a mock
-banking API. Semester project, cyber security. **All customers, attacks and money are synthetic.**
+banking API. Semester project, cyber security. **All customers, attacks and money in
+the demo are synthetic.** The models were also tested on real card payments and on logins modelled on a
+real service.
 
 ![Attack sessions detected by rules, ML and the hybrid](results/fig2_recall_by_attack.png)
 
 ## What it does
 
 1. A mock bank API logs every login and transfer.
-2. A detection engine turns each client session into 14 behaviour measurements.
+2. A detection engine turns each client session into 15 behaviour measurements.
 3. Four rules mapped to MITRE ATT&CK and two models (Random Forest, Isolation Forest) judge them.
 4. Both are merged into a risk score from 0 to 100, and the bank reacts:
 
@@ -48,6 +50,15 @@ python -m ml.figures
 python -m ml.train
 ```
 
+Two more experiments use data that is not simulated (sources: [STANDARDS.md](docs/STANDARDS.md)):
+
+```
+python -m ml.real_logins
+python -m ml.real_cards
+```
+
+The second one downloads 150 MB once and takes several minutes.
+
 Tables and charts are written to `results/`. The random seed is fixed, so you should get the same
 numbers as in the paper. Other library versions can shift the last digits.
 
@@ -67,6 +78,15 @@ python -m simulator.live_attack brute_force        (window 3: attacks, see --hel
 python -m simulator.security_check                 (window 3: security tests against your own API)
 ```
 
+The analyst always needs a one-time code as well. It appears in the bank's window (window 1).
+
+To test one real AI report, get a free key at [console.groq.com/keys](https://console.groq.com/keys),
+add the line `GROQ_API_KEY=your-key` to `.env`, and run:
+
+```
+python -m app.check_groq
+```
+
 To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
 
 ## Where things are
@@ -79,12 +99,12 @@ To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
 | `simulator/` | normal customers, attacks, dataset, live attack player, security check |
 | `ml/` | experiments, charts, training |
 | `tests/` | automated tests |
-| `docs/` | walkthrough, security notes, compliance mapping, course requirements and 6C |
+| `docs/` | source of every limit, walkthrough, security notes, compliance mapping, course requirements and 6C |
 
 ## Limitations
 
-- The simulator creates both the customers and the attacks, so the scores show how well the method
-  works on this simulator, not on a real bank.
+- The simulator creates both the customers and the attacks, so its scores show how well the method
+  works on this simulator. On logins modelled on a real service the results are clearly worse.
 - `x-client-ip`, `x-device` and `x-country` are trusted only when `SIMULATION_MODE=1`. A real bank
   must take them from its own proxy and device checks.
 - Rate limits and session state live in the memory of one process.
@@ -92,5 +112,5 @@ To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
 
 ## Use of AI
 
-Claude (Anthropic) wrote the code, the tests and the baseline versions of `rules.py`, `risk.py` and
-`features.py`. Update this section as you review and replace parts, so it always says who did what.
+Claude (Anthropic) wrote the code, the tests and `rules.py`, `risk.py` and `features.py`, using
+published limits. Update this section as you review and replace parts, so it always says who did what.

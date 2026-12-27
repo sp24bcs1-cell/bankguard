@@ -6,11 +6,13 @@
 |---|---|---|
 | Password guessing (T1110) | one account, many guesses | rate limit per IP and account, rule, ML |
 | Credential stuffing (T1110.004) | leaked list, many accounts | rate limit per IP, rule, ML |
-| Stolen password (T1078) | login from another continent | impossible-travel rule, one-time code |
+| Stolen password (T1078) | login from another continent | impossible-travel rule, ML, one-time code |
 | Theft (T1657) | large transfer to a new payee | rule, ML, freeze until an analyst decides |
 | Database theft | someone copies `bankguard.db` | bcrypt passwords, keyed hashes for one-time codes |
 | Forged login token | edited JWT, `alg: none` | fixed algorithm, signature and expiry checked |
 | Customer acts as analyst | `GET /alerts` with a customer login | role check on the server |
+| Stolen analyst password | attacker releases frozen money | one-time code at every staff login, 30 minute lock after 10 failures |
+| Weak password | "passwordpassword" | at least 15 characters, easy ones are refused |
 | Double spending | two transfers at the same moment | balance check and deduction in one database step |
 | Locking out a victim | attacker fails logins on purpose | limits are per IP **and** account, risky logins get a code, not a block |
 | Data leak to the AI provider | username or IP in the prompt | masking plus a last check that blocks the request |
@@ -26,14 +28,14 @@ use your own output in the paper.
 
 | Check | Command | Result |
 |---|---|---|
-| Automated tests | `python -m pytest -q` | 57 passed |
+| Automated tests | `python -m pytest -q` | 68 passed |
 | Static analysis | `bandit -q -r app detection simulator ml dashboard.py` | no open findings, 4 false alarms marked in the code |
 | Known vulnerabilities | `pip-audit -l` | 1 finding, see below |
 | Live attacks | `python -m simulator.security_check` | 8 of 8 passed |
 
 The live check covers SQL injection, requests without a login, a customer opening analyst pages,
 forged tokens, brute force (10 guesses checked, then 429), response time for existing and unknown
-usernames (310 ms and 308 ms), passwords in error messages and negative amounts.
+usernames (297 ms and 301 ms), passwords in error messages and negative amounts.
 
 **pip-audit finding:** Pillow 13.0.0, CVE-2026-137940. A crafted image plus one specific ImageMath
 calculation can crash the program. No fixed version was listed on that date. Pillow comes in through

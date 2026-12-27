@@ -1,15 +1,15 @@
 detector,target,sessions,recall
-Rules only,existing customers,125,0.0
-Rules only,made-up usernames,88,0.0
-ML only,existing customers,125,0.992
-ML only,made-up usernames,88,0.0
-Hybrid,existing customers,125,0.992
-Hybrid,made-up usernames,88,0.0
-Random Forest alone,existing customers,125,0.992
-Random Forest alone,made-up usernames,88,0.0
-Isolation Forest alone,existing customers,125,0.528
-Isolation Forest alone,made-up usernames,88,0.0
-Leaky RF (behaviour + identifiers),existing customers,125,0.984
-Leaky RF (behaviour + identifiers),made-up usernames,88,0.0
-Identifiers-only RF,existing customers,125,0.496
-Identifiers-only RF,made-up usernames,88,0.9204545454545454
+Rules only,existing customers,161,0.0
+Rules only,made-up usernames,122,0.0
+ML only,existing customers,161,0.9751552795031055
+ML only,made-up usernames,122,0.0
+Hybrid,existing customers,161,0.9751552795031055
+Hybrid,made-up usernames,122,0.0
+Random Forest alone,existing customers,161,0.7639751552795031
+Random Forest alone,made-up usernames,122,0.0
+Isolation Forest alone,existing customers,161,0.5217391304347826
+Isolation Forest alone,made-up usernames,122,0.0
+Leaky RF (behaviour + identifiers),existing customers,161,0.9440993788819876
+Leaky RF (behaviour + identifiers),made-up usernames,122,0.0
+Identifiers-only RF,existing customers,161,0.42857142857142855
+Identifiers-only RF,made-up usernames,122,0.7459016393442623

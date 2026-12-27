@@ -5,14 +5,19 @@ you open the hints at the end. If you cannot explain a file, ask about it before
 
 ## Your part
 
-Three small files hold the ideas that make this project yours. They work, but Claude wrote them as a
-baseline. Rewrite them and be ready to defend your choices:
+The ideas of the project are in three small files. Every limit in them comes from a published source,
+listed in [STANDARDS.md](STANDARDS.md). You must be able to say where each one comes from and why it
+makes sense:
 
-| File | What you decide |
+| File | What it decides |
 |---|---|
-| `detection/rules.py` | when each rule fires, and how strong it is |
+| `detection/rules.py` | when each rule fires, and how bad it would be |
 | `detection/risk.py` | how rules and ML become one number, and where the limits are |
 | `detection/features.py` | what the models may look at |
+
+A strong own contribution would be one change that YOU design, test and defend. The best candidate is
+a rule for logins from a new country, because real takeovers look like that (see "Real data" in
+STANDARDS.md).
 
 **Do not tune on the final data.** If you try ten versions and keep the one with the best score, the
 score is no longer honest. Build a second bank for experiments and look at the final data only once:
@@ -21,12 +26,6 @@ score is no longer honest. Build a second bank for experiments and look at the f
 python -m simulator.generate --seed 7 --out data/dev
 python -m ml.evaluate --data data/dev --out results/dev
 ```
-
-**Start here:** the baseline hybrid is *worse* than ML alone (F1 0.70 against 0.92), because three of
-the four rules hit normal customers 41% to 57% of the times they fire. `results/rule_precision.csv`
-shows which ones. Ideas to test:
-a lower strength for weak rules, so that a rule alone cannot trigger a response, a stricter threshold,
-or a second condition. If your version still loses to ML alone, report that. It is a real result.
 
 ## 1. The bank (`app/`)
 
@@ -56,15 +55,18 @@ what is normal for each customer and compares the session with it.
 11. Why are IP address and account number not features? What does the leaky baseline show?
 12. Why 25 fold scores and not 5? Why is even that p-value only indicative, and what does
     `ml/replicate.py` add?
-13. Always answering "normal" is right 95.8% of the time. Why is that useless, and which numbers do
+13. Always answering "normal" is right 96.2% of the time. Why is that useless, and which numbers do
     you report instead?
 14. The held-out attack: what was found, what was missed, and why?
+15. Why does a rule that is often wrong get a lower strength, and who decides how much lower?
+16. The rules work well on the simulator but found only 2 of 86 real takeovers. Why?
+17. Only 1 in 95,000 real logins is a takeover. What does that do to the precision?
 
 ## 4. The AI report (`app/report.py`)
 
-15. What leaves your computer, and what does not?
-16. What happens on a 429 answer, on a wrong key, and without internet?
-17. Why must the language model not decide about blocking?
+18. What leaves your computer, and what does not?
+19. What happens on a 429 answer, on a wrong key, and without internet?
+20. Why must the language model not decide about blocking?
 
 ## Hints
 
@@ -86,6 +88,12 @@ what is normal for each customer and compares the session with it.
 13. It finds no attack at all. Precision, recall, F1 and false-positive rate for the attack class.
 14. Nearly every try on a real customer was found, no try on a made-up username. Those have no history,
     so nothing looks unusual.
-15. Risk, counts, country, time and amounts leave. Usernames and IPs are replaced by tokens.
-16. Retry up to three times if the wait is short, otherwise the template. Wrong key: template at once.
-17. It can be wrong or be tricked, it is not repeatable, and nobody could explain the decision.
+15. A false alarm annoys an honest customer. The confidence is measured on training data as
+    (right alarms + 1) / (all alarms + 2), so nobody has to guess it.
+16. The simulator's attacker logs in minutes or hours after the customer. Real ones came days or weeks
+    later, so the travel speed was possible. A simulator only contains what its author thought of.
+17. Even with 0.3% false alarms there are hundreds of false alarms for every real one. This is the
+    base-rate fallacy. It is why a medium risk only asks for a code and does not block.
+18. Risk, counts, country, time and amounts leave. Usernames and IPs are replaced by tokens.
+19. Retry up to three times if the wait is short, otherwise the template. Wrong key: template at once.
+20. It can be wrong or be tricked, it is not repeatable, and nobody could explain the decision.
