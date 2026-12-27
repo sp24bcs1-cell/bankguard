@@ -3,23 +3,39 @@
 This table shows which controls the prototype **touches**. It is not a compliance claim: PCI DSS
 applies to systems that handle card data, and BankGuard has none.
 
-PCI DSS wording was checked against an online copy of v4.0.1 (withpci.pages.dev), and NIST CSF 2.0
-against NIST CSWP 29. **Check every PCI number in the official PDF from pcisecuritystandards.org
-before you hand in the paper.**
-
 | BankGuard control | PCI DSS v4.0.1 | NIST CSF 2.0 | Covered? |
 |---|---|---|---|
-| Passwords stored with bcrypt | 8.3.2 strong cryptography makes authentication factors unreadable in storage and transmission | PR.AA-01, PR.DS-01 | Storage yes. Transmission no: the demo uses plain HTTP on one computer |
-| Passwords of 12 or more characters | 8.3.6 at least 12 characters, with letters and numbers | PR.AA-01 | Length yes. The mix of letters and numbers is not enforced |
-| Slowing down password guessing | 8.3.4 lock the user ID after at most 10 attempts, for at least 30 minutes | PR.AA-03 | Partly. We slow the attacker for a minute and do not lock the account, so attackers cannot lock customers out |
-| One-time code for risky logins and transfers | 8.4 multi-factor authentication | PR.AA-03 | Partly. Only when the risk is medium or high |
-| Analyst pages only for analysts | 7.2 access is defined and assigned | PR.AA-05 | Yes, with two roles |
-| Every login and transfer logged, including failures | 10.2.1 audit logs are active, 10.2.1.4 invalid access attempts are logged | PR.PS-04 | Yes. The log is not protected against changes |
-| Automatic scoring of the log | 10.4.1.1 automated mechanisms review audit logs | DE.AE-02, DE.AE-03, DE.CM-09 | Yes |
-| Alerts for the analyst | 10.4.1 log review | DE.AE-06, RS.MA-02 | Yes |
-| Freezing risky transfers | 12.10 respond to incidents | RS.MI-01 | Yes, inside the prototype |
-| Incident report | 12.10 respond to incidents | RS.AN-03 | Draft only, a human checks it |
+| Passwords stored with bcrypt | 8.3.2 authentication factors unreadable in storage and transmission | PR.AA-01, PR.DS-01 | Storage yes. Transmission **no**: the demo uses plain HTTP on one computer |
+| Analyst passwords of 15 or more characters, with letters and numbers | 8.3.6 at least 12 characters, with letters and numbers | PR.AA-01 | Yes |
+| Analyst account locked for 30 minutes after 10 failures | 8.3.4 lock after at most 10 attempts, for at least 30 minutes | PR.AA-03 | Yes |
+| One-time code at every analyst login | 8.4.2 multi-factor authentication for access to card systems | PR.AA-03 | Partly. The demo prints the code in the bank's window, a real bank sends it to a second device |
+| Logins expire after 15 minutes | 8.2.8 log in again after 15 idle minutes | PR.AA-03 | Yes, stricter: it also expires while in use |
+| Analyst pages only for analysts | 7.2.1, 7.2.2 access follows the job, with as few rights as possible | PR.AA-05 | Yes, with two roles |
+| Every login and transfer logged, including failures | 10.2.1 audit logs are active, 10.2.1.4 failed access attempts are logged | PR.PS-04 | Yes |
+| Protection of the log | 10.3.2 log files cannot be changed by individuals | PR.PS-04 | **No.** Anyone with access to the database file can edit it |
+| Automatic scoring of the log | 10.4.1.1 automated log reviews | DE.CM-09, DE.AE-02, DE.AE-03 | Yes |
+| Alerts for the analyst | 10.4.1 logs reviewed at least once a day | DE.AE-06, RS.MA-02 | The tool is there, the daily habit is up to people |
+| Freezing risky transfers | 12.10.1 a plan for responding to incidents | RS.MI-01 | Partly. There is a reaction, but no written plan with names and phone numbers |
+| Incident report | 12.10.1 | RS.AN-03 | Draft only, a human checks it |
 | Input checks, parameterised queries, Bandit | 6.2.4 techniques against common software attacks | PR.PS-06 | Yes |
-| pip-audit | 6.3 find and fix known vulnerabilities | ID.RA-01 | Yes, run by hand |
+| pip-audit | 6.3.1 find known weaknesses, 6.3.3 install critical patches within a month | ID.RA-01 | Yes, run by hand |
 
-Note: NIST SP 800-61 **Rev. 2 was replaced by Rev. 3 in April 2025**, so cite Rev. 3.
+**Customers are different.** PCI DSS says Requirement 8 does not apply to accounts used by consumers.
+So customers follow NIST SP 800-63B-4 instead: 15 characters, no easy passwords, no rule about
+letters and numbers. They are never locked out, because an attacker could use that against them.
+
+## How the numbers were checked (27 December 2026)
+
+| Numbers | Official document used |
+|---|---|
+| PCI DSS 6.2.4, 6.3.1, 6.3.3, 7.2.1, 7.2.2, 8.2.8, 8.3.2, 8.3.4, 8.3.6, 8.4.2 | [SAQ D Merchant, v4.0.1](https://treasurer.nebraska.gov/tm/pci-dss/documents/PCI-DSS-v4-0-1-SAQ-D-Merchant-Tyler.pdf) |
+| PCI DSS 10.2.1, 10.2.1.4, 10.3.2, 10.4.1, 10.4.1.1 | [SAQ A-EP, v4.0.1](https://umsystem.edu/sites/default/files/media/fa/treasurer/PCI-DSS-v4-0-1-SAQ-A-EP.docx) |
+| PCI DSS 12.10.1 | [SAQ C, v4.0.1](https://umsystem.edu/sites/default/files/media/fa/treasurer/PCI-DSS-v4-0-1-SAQ-C.docx) |
+| Requirement 8 and consumers | [Summary of changes to v4.0](https://listings.pcisecuritystandards.org/documents/PCI-DSS-v3-2-1-to-v4-0-Summary-of-Changes-r1.pdf) |
+| All NIST CSF numbers | [NIST CSWP 29](https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf) |
+
+SAQs are the official PCI questionnaires. They repeat the numbers and the wording of the standard. The
+copies above are hosted by universities and a state office. In the paper, cite the standard itself:
+PCI Security Standards Council, "PCI DSS v4.0.1", June 2024.
+
+NIST SP 800-61 **Rev. 2 was replaced by Rev. 3 in April 2025**, so cite Rev. 3.
