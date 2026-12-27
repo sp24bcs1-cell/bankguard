@@ -1,0 +1,10 @@
+[server]
+# Streamlit listens on every network card by default, so anyone on the same Wi-Fi could open the
+# dashboard. This keeps it on this computer.
+address = "127.0.0.1"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
