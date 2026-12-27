@@ -1,0 +1,124 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+import jwt
+import pytest
+
+from app import config, models, security
+from app.database import SessionLocal
+from .conftest import PASSWORD
+
+
+def register(client, username="alice", password=PASSWORD):
+    return client.post("/register", json={"username": username, "password": password})
+
+
+def login(client, username="alice", password=PASSWORD, **headers):
+    return client.post("/login", json={"username": username, "password": password}, headers=headers)
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_register_login_and_me(client):
+    assert register(client).status_code == 201
+    token = login(client).json()["access_token"]
+    assert client.get("/me", headers=bearer(token)).json()["username"] == "alice"
+
+
+def test_usernames_ignore_case(client):
+    register(client)
+    assert register(client, "ALICE").status_code == 409
+    assert login(client, "Alice").status_code == 200
+
+
+def test_same_name_at_the_same_moment(client):
+    with ThreadPoolExecutor(8) as pool:
+        codes = sorted(r.status_code for r in pool.map(lambda _: register(client), range(8)))
+    assert codes == [201] + [409] * 7
+
+
+def test_password_is_stored_as_a_hash(client):
+    register(client)
+    with SessionLocal() as db:
+        stored = db.query(models.User).one().password_hash
+    assert PASSWORD not in stored and stored.startswith("$2b$")
+
+
+@pytest.mark.parametrize("password", ["short", "é" * 40])
+def test_bad_passwords_are_refused_and_never_repeated(client, password):
+    r = register(client, password=password)
+    assert r.status_code == 422 and password not in r.text
+
+
+def test_wrong_name_and_wrong_password_look_the_same(client):
+    register(client)
+    a, b = login(client, password="wrong"), login(client, "nobody", "wrong")
+    assert (a.status_code, a.json()) == (b.status_code, b.json()) == (401, {"detail": "Invalid username or password"})
+
+
+@pytest.mark.parametrize("attack", ["alice' OR '1'='1", "alice'--", "'; DROP TABLE users;--"])
+def test_sql_injection_does_nothing(client, attack):
+    register(client)
+    assert login(client, attack, attack).status_code == 401
+    assert login(client).status_code == 200  # the table is still there
+
+
+def test_forged_tokens_are_refused(client):
+    register(client)
+    good = login(client).json()["access_token"]
+    later = datetime.now(timezone.utc) + timedelta(minutes=5)
+    forged = [
+        good[:-4] + "AAAA",
+        jwt.encode({"sub": "alice", "exp": later}, None, algorithm="none"),
+        jwt.encode({"sub": "alice", "exp": later}, "another-key-" + "y" * 40, algorithm="HS256"),
+        jwt.encode({"sub": "alice", "exp": later - timedelta(hours=1)}, config.SECRET_KEY, algorithm="HS256"),
+        jwt.encode({"sub": "alice"}, config.SECRET_KEY, algorithm="HS256"),  # never expires
+    ]
+    assert [client.get("/me", headers=bearer(t)).status_code for t in forged] == [401] * 5
+
+
+def test_guessing_is_slowed_down(client):
+    register(client)
+    codes = [login(client, password="wrong").status_code for _ in range(12)]
+    assert codes == [401] * 10 + [429] * 2
+    # The real customer, at another address, is not locked out by the attacker.
+    assert login(client, **{"x-client-ip": "10.9.9.9"}).status_code != 429
+
+
+def test_fake_client_headers_only_work_in_simulation_mode(client, monkeypatch):
+    monkeypatch.setattr(config, "SIMULATION_MODE", False)
+    login(client, "ghost", "wrong", **{"x-client-ip": "1.2.3.4", "x-country": "US"})
+    with SessionLocal() as db:
+        event = db.query(models.Event).one()
+    assert event.ip != "1.2.3.4" and event.country == ""
+
+
+def test_risky_login_needs_a_code(client, codes, force_risk):
+    register(client)
+    force_risk(50)
+    r = login(client)
+    assert r.status_code == 202 and "access_token" not in r.json()
+    challenge = r.json()["challenge_id"]
+    wrong = "000000" if codes["alice"] != "000000" else "111111"
+    assert client.post("/login/otp", json={"challenge_id": challenge, "code": wrong}).status_code == 401
+    answer = {"challenge_id": challenge, "code": codes["alice"]}
+    assert client.post("/login/otp", json=answer).status_code == 200
+    assert client.post("/login/otp", json=answer).status_code == 401  # one use only
+
+
+def test_code_dies_after_three_wrong_tries(client, codes, force_risk):
+    register(client)
+    force_risk(50)
+    challenge = login(client).json()["challenge_id"]
+    wrong = "000000" if codes["alice"] != "000000" else "111111"
+    for _ in range(3):
+        client.post("/login/otp", json={"challenge_id": challenge, "code": wrong})
+    assert client.post("/login/otp", json={"challenge_id": challenge, "code": codes["alice"]}).status_code == 401
+
+
+def test_rate_limiter_window():
+    r = security.RateLimiter(limit=2, seconds=60)
+    assert [r.retry_after("a") > 0 for _ in range(3)] == [False, False, True]
+    assert r.retry_after("b") == 0
