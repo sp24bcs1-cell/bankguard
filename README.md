@@ -79,7 +79,7 @@ To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
 | `simulator/` | normal customers, attacks, dataset, live attack player, security check |
 | `ml/` | experiments, charts, training |
 | `tests/` | automated tests |
-| `docs/` | walkthrough, security notes, compliance mapping |
+| `docs/` | walkthrough, security notes, compliance mapping, course requirements and 6C |
 
 ## Limitations
 
