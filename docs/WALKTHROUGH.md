@@ -1,0 +1,91 @@
+# Walkthrough for the viva
+
+Read the files in this order. For each one, try to answer the questions **in your own words** before
+you open the hints at the end. If you cannot explain a file, ask about it before you go on.
+
+## Your part
+
+Three small files hold the ideas that make this project yours. They work, but Claude wrote them as a
+baseline. Rewrite them and be ready to defend your choices:
+
+| File | What you decide |
+|---|---|
+| `detection/rules.py` | when each rule fires, and how strong it is |
+| `detection/risk.py` | how rules and ML become one number, and where the limits are |
+| `detection/features.py` | what the models may look at |
+
+**Do not tune on the final data.** If you try ten versions and keep the one with the best score, the
+score is no longer honest. Build a second bank for experiments and look at the final data only once:
+
+```
+python -m simulator.generate --seed 7 --out data/dev
+python -m ml.evaluate --data data/dev --out results/dev
+```
+
+**Start here:** the baseline hybrid is *worse* than ML alone (F1 0.70 against 0.92), because three of
+the four rules hit normal customers 41% to 57% of the times they fire. `results/rule_precision.csv`
+shows which ones. Ideas to test:
+a lower strength for weak rules, so that a rule alone cannot trigger a response, a stricter threshold,
+or a second condition. If your version still loses to ML alone, report that. It is a real result.
+
+## 1. The bank (`app/`)
+
+Request path of a transfer: `main.py` checks the token and input, `monitor.py` logs and scores the
+event, then the transfer is done, waits for a code, or is frozen.
+
+1. Why store a bcrypt hash instead of the password, and what does the salt do?
+2. What is inside a JWT, and what stops someone editing it?
+3. Why does login give the same error for a wrong username and a wrong password, and why is a dummy
+   hash checked when the user does not exist?
+4. Why does SQLAlchemy help against SQL injection?
+5. Why does a risky login ask for a code instead of being blocked?
+6. How does `execute()` stop the same money from being spent twice?
+
+## 2. The engine (`detection/engine.py`)
+
+Events with the same IP and device, with no gap over 30 minutes, form one session. The engine keeps
+what is normal for each customer and compares the session with it.
+
+7. Why does it learn only from `login_confirmed` and `transfer_completed`?
+8. Why do the training data and the live API use the same engine?
+9. What would go wrong if a feature used events from the future?
+
+## 3. Simulator and experiments (`simulator/`, `ml/`)
+
+10. Why are there forgetful customers, travellers and VPN users in the normal data?
+11. Why are IP address and account number not features? What does the leaky baseline show?
+12. Why 25 fold scores and not 5? Why is even that p-value only indicative, and what does
+    `ml/replicate.py` add?
+13. Always answering "normal" is right 95.8% of the time. Why is that useless, and which numbers do
+    you report instead?
+14. The held-out attack: what was found, what was missed, and why?
+
+## 4. The AI report (`app/report.py`)
+
+15. What leaves your computer, and what does not?
+16. What happens on a 429 answer, on a wrong key, and without internet?
+17. Why must the language model not decide about blocking?
+
+## Hints
+
+1. A stolen database does not reveal passwords. The salt makes equal passwords look different, so one
+   precomputed table does not crack everyone.
+2. Username and expiry, readable by anyone. The signature needs `SECRET_KEY`.
+3. Otherwise an attacker learns which usernames exist, from the text or from the response time.
+4. Values are sent separately from the SQL text, so input is never run as SQL.
+5. Blocking would let an attacker lock out real customers by failing on purpose.
+6. One UPDATE checks and deducts together. The second request finds too little money.
+7. Otherwise an attacker's device would become "known" just by trying.
+8. If the numbers were computed differently, the model would get inputs it was never trained on.
+9. It is leakage: great scores in the test, and it cannot work live.
+10. Without them every unusual event would be an attack, and the task would be far too easy.
+11. They identify who attacked last time, not how attacks behave. See `cv_summary.csv` and
+    `unseen_breakdown.csv`.
+12. With 5 pairs the smallest possible two-sided p-value is 0.0625. The 25 folds share training data.
+    The ten separate banks do not.
+13. It finds no attack at all. Precision, recall, F1 and false-positive rate for the attack class.
+14. Nearly every try on a real customer was found, no try on a made-up username. Those have no history,
+    so nothing looks unusual.
+15. Risk, counts, country, time and amounts leave. Usernames and IPs are replaced by tokens.
+16. Retry up to three times if the wait is short, otherwise the template. Wrong key: template at once.
+17. It can be wrong or be tricked, it is not repeatable, and nobody could explain the decision.
