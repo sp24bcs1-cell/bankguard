@@ -33,8 +33,10 @@ python -m pytest -q
 
 If the `.env` command says `FileExistsError`, you already have one. Open it and check that it has
 both `SECRET_KEY` and `SIMULATION_MODE=1`. For AI-written reports, also add `GROQ_API_KEY=...`.
-Without a key the reports come from a template. In PowerShell, activate with
-`venv\Scripts\Activate.ps1`; everything else is the same.
+Without a key the reports come from a template.
+
+These commands are for Command Prompt. If your prompt starts with `PS`, you are in PowerShell: type
+`cmd` and press Enter first. Install packages only when `(venv)` is at the start of the line.
 
 ## Run the experiments
 
