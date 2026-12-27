@@ -226,3 +226,8 @@ __marimo__/
 venv/
 *.db
 __pycache__/
+# BankGuard: generated files, demo passwords and experiments you do not hand in
+models/
+data/*
+!data/sessions.csv
+results/dev/
