@@ -23,7 +23,7 @@ def page():
     summary, new = read("cv_summary").set_index("detector"), read("unseen_variant").set_index("detector")
     card, logins = read("real_cards"), read("real_logins")
     card = card[(card.test == "5-fold cross-validation") & (card.detector == "ML part of BankGuard")].iloc[0]
-    login = logins[(logins.trained_on == "real logins") & (logins.detector == "Hybrid")].iloc[0]
+    login = logins[(logins.trained_on == "real logins") & (logins.detector == "ML only")].iloc[0]
     hybrid = summary.loc["Hybrid"]
     cards([
         number_card("Known attacks caught", f"{100 * hybrid.recall_mean:.0f}%", "Attacks like those it learned from",
@@ -53,9 +53,10 @@ def page():
         bullets([better(summary)])
 
     with st.container(border=True, key="card_real"):
-        st.html(badge("Real data"))
-        st.subheader("A harder test: logins modelled on a real online service", anchor=False)
-        bullets([f"The learning models, trained on such logins, found {100 * login.recall:.0f}% of the stolen accounts and "
+        st.html(badge("Modelled on real logins"))
+        st.subheader("A harder test: logins of an online service", anchor=False)
+        bullets(["The data is artificial, but it follows the patterns of a real service in Norway, with 86 stolen accounts.",
+                 f"The learning models, trained on such logins, found {100 * login.recall:.0f}% of the stolen accounts and "
                  f"disturbed {100 * login.false_positive_rate:.1f}% of honest logins.", rules_on_real(),
                  "This is much weaker than on our own simulated bank, so expect real life to be harder than the numbers above. "
                  "This data also has no payments to look at. BankGuard is a study project, not a finished product."])
