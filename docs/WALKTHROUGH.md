@@ -97,3 +97,4 @@ what is normal for each customer and compares the session with it.
 18. Risk, counts, country, time and amounts leave. Usernames and IPs are replaced by tokens.
 19. Retry up to three times if the wait is short, otherwise the template. Wrong key: template at once.
 20. It can be wrong or be tricked, it is not repeatable, and nobody could explain the decision.
+    A real example: our first report said a frozen transfer "was executed".

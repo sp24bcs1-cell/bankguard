@@ -13,11 +13,22 @@ from . import config, models
 SYSTEM_PROMPT = """You help a bank's security analyst. Write a short incident report in plain text.
 Use only the facts you are given. If something is not in the facts, say it is unknown.
 Do not state who the attacker is, and do not claim that anything was confirmed.
+Never write that a transfer was made, sent or executed unless its status says the money has moved.
 Refer to people and addresses only by their tokens, such as USER_1 or IP_1.
 Use exactly these headings: Summary, What happened, Why it was flagged, Suggested next steps.
 Stay under 200 words. No markdown."""
 
 MAX_TRIES = 3
+
+# Spelled out for the AI: its first real report said a frozen transfer "was executed".
+STATUS_MEANING = {
+    "frozen": "frozen before any money moved",
+    "otp_required": "waiting for a one-time code, no money has moved",
+    "processing": "still being processed",
+    "completed": "completed, the money has moved",
+    "rejected": "rejected by an analyst, no money has moved",
+    "failed": "failed, no money has moved",
+}
 
 
 class Mask:
@@ -62,7 +73,8 @@ def build_facts(alert: models.Alert, transfers: list[models.Transfer], mask: Mas
     lines += [f"Rule fired: {r}, MITRE ATT&CK {RULES[r]['attack']}, because {RULES[r]['why']}" for r in alert.rules]
     if not alert.rules:
         lines.append("Rules fired: none, the machine learning score alone raised this alert")
-    lines += [f"Transfer: Rs {t.amount_paisa / 100:,.2f} to {mask.hide('USER', t.payee)}, status {t.status}"
+    lines += [f"Transfer requested: Rs {t.amount_paisa / 100:,.2f} to {mask.hide('USER', t.payee)}, "
+              f"status: {STATUS_MEANING[t.status]}"
               for t in transfers]
     if transfers:
         lines.append(f"Largest transfer: {f['amount_ratio']:.1f} times this customer's usual amount")

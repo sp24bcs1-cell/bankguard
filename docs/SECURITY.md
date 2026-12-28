@@ -28,7 +28,7 @@ use your own output in the paper.
 
 | Check | Command | Result |
 |---|---|---|
-| Automated tests | `python -m pytest -q` | 68 passed |
+| Automated tests | `python -m pytest -q` | 71 passed |
 | Static analysis | `bandit -q -r app detection simulator ml dashboard.py` | no open findings, 4 false alarms marked in the code |
 | Known vulnerabilities | `pip-audit -l` | 1 finding, see below |
 | Live attacks | `python -m simulator.security_check` | 8 of 8 passed |
@@ -41,6 +41,10 @@ usernames (297 ms and 301 ms), passwords in error messages and negative amounts.
 calculation can crash the program. No fixed version was listed on that date. Pillow comes in through
 Streamlit and matplotlib. BankGuard never opens images from users and never uses ImageMath, so the
 risk is accepted for now. Run `pip-audit -l` again before you hand in.
+
+**Found in the first real AI report (28 December 2026):** Groq only received tokens such as `USER_1`,
+never a name or an address. But the report said the transfer "was executed", although it was frozen.
+The facts now say whether money has moved. The AI can still be wrong, so an analyst checks every report.
 
 **Found while building:** Streamlit listens on every network card by default, so anyone on the same
 Wi-Fi could have opened the dashboard. `.streamlit/config.toml` now limits it to this computer.

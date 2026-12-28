@@ -56,6 +56,18 @@ def test_nothing_private_leaves_the_computer(alert, transfers, fake_groq):
     assert text == "alice was attacked from 203.0.113.10. Money was sent to mallory." and source.startswith("AI")
 
 
+@pytest.mark.parametrize("status, expected", [("frozen", "frozen before any money moved"),
+                                              ("completed", "completed, the money has moved")])
+def test_the_facts_say_whether_money_moved(alert, transfers, status, expected):
+    transfers[0].status = status
+    assert expected in report.build_facts(alert, transfers, report.Mask())
+
+
+def test_every_transfer_status_has_a_meaning():
+    # The states listed in the comment above Transfer.status in app/models.py.
+    assert set(report.STATUS_MEANING) == {"processing", "otp_required", "frozen", "completed", "rejected", "failed"}
+
+
 def test_retries_when_rate_limited(alert, transfers, fake_groq):
     sent = fake_groq(429, 200)
     assert report.write_report(alert, transfers)[1].startswith("AI") and len(sent) == 2
