@@ -8,3 +8,17 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+
+# Colours and shapes of the dashboard. Change them here and save: the page updates by itself.
+[theme]
+base = "light"
+primaryColor = "#1b3a6b"
+backgroundColor = "#f5f7fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#17202e"
+borderColor = "#d9dfe8"
+baseRadius = "8px"
+headingFontSizes = ["1.6rem", "1.25rem", "1.05rem"]
+headingFontWeights = 600
+metricValueFontSize = "1.5rem"
+metricValueFontWeight = 600
