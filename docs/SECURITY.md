@@ -28,7 +28,7 @@ use your own output in the paper.
 
 | Check | Command | Result |
 |---|---|---|
-| Automated tests | `python -m pytest -q` | 71 passed |
+| Automated tests | `python -m pytest -q` | 73 passed |
 | Static analysis | `bandit -q -r app detection simulator ml dashboard.py` | no open findings, 4 false alarms marked in the code |
 | Known vulnerabilities | `pip-audit -l` | 1 finding, see below |
 | Live attacks | `python -m simulator.security_check` | 8 of 8 passed |
@@ -45,6 +45,10 @@ risk is accepted for now. Run `pip-audit -l` again before you hand in.
 **Found in the first real AI report (28 December 2026):** Groq only received tokens such as `USER_1`,
 never a name or an address. But the report said the transfer "was executed", although it was frozen.
 The facts now say whether money has moved. The AI can still be wrong, so an analyst checks every report.
+
+**Found while testing the dashboard (28 December 2026):** an attacker could try the username
+`![x](http://their-server/x.png)`. The dashboard showed it as an image, so the analyst's browser
+contacted the attacker's server. Such text is now shown as plain text, and a test checks it.
 
 **Found while building:** Streamlit listens on every network card by default, so anyone on the same
 Wi-Fi could have opened the dashboard. `.streamlit/config.toml` now limits it to this computer.

@@ -58,18 +58,21 @@ def enter_code():
 
 
 def alert_details(a: dict):
-    st.subheader(f"Alert {a['id']}: {a['username']}")
+    # Attackers choose the username they try. st.text shows it as it is, while st.write would turn
+    # "![x](http://...)" into an image and make the analyst's browser call the attacker.
+    st.subheader(f"Alert {a['id']}")
+    st.text(f"Customer: {a['username']}")
     left, right = st.columns(2)
     with left:
         st.metric("Risk score", f"{a['risk']:.0f} / 100")
         st.write(f"**Status:** {STATUS[a['status']]}" + (f", decided by {a['decided_by']}" if a["decided_by"] else ""))
-        st.write(f"**Source:** {a['ip']}, country {a['country'] or 'unknown'}")
+        st.text(f"Source: {a['ip']}, country {a['country'] or 'unknown'}")
         for rule in a["rules"]:
             st.write(f"**{rule.replace('_', ' ').capitalize()}** ({RULES[rule]['attack']}): {RULES[rule]['why']}")
         if not a["rules"]:
             st.write("No rule fired. The machine learning score alone raised this alert.")
         for t in a["transfers"]:
-            st.write(f"**Transfer:** Rs {t['amount_paisa'] / 100:,.2f} to {t['payee']}, {t['status']}")
+            st.text(f"Transfer: Rs {t['amount_paisa'] / 100:,.2f} to {t['payee']}, {t['status']}")
     with right:
         st.write("**What the models saw**")
         st.dataframe([{"measurement": k, "value": round(v, 2)} for k, v in a["features"].items()],
