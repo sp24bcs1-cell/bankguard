@@ -2,6 +2,7 @@
 # Streamlit listens on every network card by default, so anyone on the same Wi-Fi could open the
 # dashboard. This keeps it on this computer.
 address = "127.0.0.1"
+enableStaticServing = true  # serves the font in the folder static
 
 [browser]
 gatherUsageStats = false
@@ -9,16 +10,28 @@ gatherUsageStats = false
 [client]
 toolbarMode = "minimal"
 
-# Colours and shapes of the dashboard. Change them here and save: the page updates by itself.
+# Colours and shapes of every page. Change them here and save: the page updates by itself.
+# Black, white and grey only. Red, amber and green are kept for things that have a meaning.
 [theme]
 base = "light"
-primaryColor = "#1b3a6b"
-backgroundColor = "#f5f7fa"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#17202e"
-borderColor = "#d9dfe8"
+font = "Geist, sans-serif"
+primaryColor = "#171717"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f5f5"
+textColor = "#0a0a0a"
+borderColor = "#e5e5e5"
+linkColor = "#0a0a0a"
 baseRadius = "8px"
-headingFontSizes = ["1.6rem", "1.25rem", "1.05rem"]
+baseFontSize = 15
+showSidebarBorder = true
+headingFontSizes = ["1.5rem", "1.15rem", "1rem"]
 headingFontWeights = 600
-metricValueFontSize = "1.5rem"
-metricValueFontWeight = 600
+
+[theme.sidebar]
+backgroundColor = "#fafafa"
+
+[[theme.fontFaces]]
+family = "Geist"
+url = "app/static/geist.woff2"
+weight = "100 900"
+style = "normal"

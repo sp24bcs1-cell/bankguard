@@ -51,16 +51,19 @@ class Monitor:
     def record(self, db: Session, event_type: str, username: str, request: Request,
                amount_paisa: int | None = None, payee: str = "") -> Assessment | None:
         """Write one event to the audit log. Logins and transfers also get a risk score."""
-        ip, device, country = client_info(request)
-        event = models.Event(timestamp=models.utcnow(), event_type=event_type, username=username, ip=ip,
-                             device=device, country=country, amount_paisa=amount_paisa, payee=payee)
+        e = Ev(models.utcnow(), event_type, username, *client_info(request), amount_paisa, payee)
         # One event at a time, so two parallel requests cannot open two alerts for one attack.
         with self.lock:
-            verdict = self.engine.observe(Ev(**{f: getattr(event, f) for f in FIELDS}))
-            db.add(event)
-            result = self._assess(db, event, verdict) if verdict else None
+            result = self.ingest(db, e)
             db.commit()
         return result
+
+    def ingest(self, db: Session, e: Ev) -> Assessment | None:
+        """Log and score one event. The demo history is written with this too (simulator/seed_demo.py)."""
+        event = models.Event(**e.__dict__)
+        db.add(event)
+        verdict = self.engine.observe(e)
+        return self._assess(db, event, verdict) if verdict else None
 
     def _assess(self, db: Session, event: models.Event, verdict) -> Assessment:
         if self.detector:
@@ -78,11 +81,12 @@ class Monitor:
         alert = db.scalar(select(models.Alert).where(models.Alert.session_id == verdict.session_id,
                                                      models.Alert.status == "open"))
         if alert is None:
-            alert = models.Alert(session_id=verdict.session_id, risk=0)
+            alert = models.Alert(created_at=event.timestamp, session_id=verdict.session_id, risk=0, status="open")
             db.add(alert)
         alert.username, alert.ip, alert.country = event.username, event.ip, event.country
         alert.risk, alert.ml_score = max(alert.risk, risk), ml_score
         alert.rules, alert.features = verdict.rules, verdict.features
+        db.flush()
 
 
 monitor = Monitor()

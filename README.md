@@ -64,21 +64,37 @@ numbers as in the paper. Other library versions can shift the last digits.
 
 ## Run the demo
 
+Once: double-click `windows\Install desktop icon.bat`. After that, double-click **BankGuard** on the
+desktop. It starts the bank and the dashboard and opens the browser. The first start also makes the
+demo customers and asks you to choose an analyst login.
+
+Keep the black window open: one-time codes appear there, and closing it stops everything.
+
+| Page | What it is for |
+|---|---|
+| Overview | is the bank under attack, and what should happen next |
+| Alerts | one case at a time: what happened, what BankGuard did, what to do now, the AI report |
+| Live demo | start a normal customer or one of the four attacks with a button |
+| How it works | the idea in four steps, without technical words |
+| Test results | the measured numbers from the folder `results`, simulated and real |
+
+| File | What it does |
+|---|---|
+| `BankGuard.bat` | starts everything (the desktop icon points here) |
+| `windows\Start server only.bat` | starts only the bank |
+| `windows\Reset demo.bat` | a fresh month of demo history. Use it on the day you present |
+
+The same without the icon, each in its own window with `(venv)` active:
+
 ```
-python -m simulator.seed_demo
-python -m app.create_analyst
+uvicorn app.main:app                               (the bank, also shows the one-time codes)
+streamlit run dashboard.py                         (the dashboard)
+python -m simulator.live_attack brute_force        (attacks, see --help for the others)
+python -m simulator.security_check                 (security tests against your own API)
 ```
 
-Then use three windows, each with `(venv)` active:
-
-```
-uvicorn app.main:app                               (window 1: the bank, also shows the "SMS" codes)
-streamlit run dashboard.py                         (window 2: the analyst dashboard)
-python -m simulator.live_attack brute_force        (window 3: attacks, see --help for the others)
-python -m simulator.security_check                 (window 3: security tests against your own API)
-```
-
-The analyst always needs a one-time code as well. It appears in the bank's window (window 1).
+The demo history is a month of simulated customers and 12 simulated attacks. Every event went through
+the real detector, which raised a case for 10 of the 12.
 
 To test one real AI report, get a free key at [console.groq.com/keys](https://console.groq.com/keys),
 add the line `GROQ_API_KEY=your-key` to `.env`, and run:
@@ -86,8 +102,6 @@ add the line `GROQ_API_KEY=your-key` to `.env`, and run:
 ```
 python -m app.check_groq
 ```
-
-To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
 
 ## Where things are
 
@@ -97,6 +111,8 @@ To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
 | `detection/engine.py` | turns events into sessions and measurements, used offline and live |
 | `detection/rules.py`, `risk.py`, `features.py` | rules, risk formula, feature choice |
 | `simulator/` | normal customers, attacks, dataset, live attack player, security check |
+| `dashboard.py`, `web/` | the dashboard: sign-in and menu, and one file per page |
+| `launcher.py`, `BankGuard.bat`, `windows/` | start, stop and reset with a double-click |
 | `ml/` | experiments, charts, training |
 | `tests/` | automated tests |
 | `docs/` | source of every limit, walkthrough, security notes, compliance mapping, course requirements and 6C |
@@ -109,6 +125,11 @@ To start over, stop the bank, delete `bankguard.db` and run `seed_demo` again.
   must take them from its own proxy and device checks.
 - Rate limits and session state live in the memory of one process.
 - There is no real SMS provider and no cloud deployment.
+
+## Credits
+
+The dashboard uses the font [Geist](https://github.com/vercel/geist-font) (SIL Open Font License, see
+`static/geist-LICENSE.txt`). Its look follows the example dashboard of [shadcn/ui](https://ui.shadcn.com/examples/dashboard).
 
 ## Use of AI
 

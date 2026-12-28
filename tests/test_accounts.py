@@ -70,15 +70,30 @@ def test_sql_injection_does_nothing(client, attack):
 def test_forged_tokens_are_refused(client):
     register(client)
     good = login(client).json()["access_token"]
-    later = datetime.now(timezone.utc) + timedelta(minutes=5)
+    now = datetime.now(timezone.utc)
+    right = {"sub": "alice", "exp": now + timedelta(minutes=5), "start": int(now.timestamp())}
+    assert client.get("/me", headers=bearer(jwt.encode(right, config.SECRET_KEY, algorithm="HS256"))).status_code == 200
     forged = [
         good[:-4] + "AAAA",
-        jwt.encode({"sub": "alice", "exp": later}, None, algorithm="none"),
-        jwt.encode({"sub": "alice", "exp": later}, "another-key-" + "y" * 40, algorithm="HS256"),
-        jwt.encode({"sub": "alice", "exp": later - timedelta(hours=1)}, config.SECRET_KEY, algorithm="HS256"),
-        jwt.encode({"sub": "alice"}, config.SECRET_KEY, algorithm="HS256"),  # never expires
+        jwt.encode(right, None, algorithm="none"),
+        jwt.encode(right, "another-key-" + "y" * 40, algorithm="HS256"),
+        jwt.encode(right | {"exp": now - timedelta(hours=1)}, config.SECRET_KEY, algorithm="HS256"),
+        jwt.encode({k: v for k, v in right.items() if k != "exp"}, config.SECRET_KEY, algorithm="HS256"),  # never expires
     ]
     assert [client.get("/me", headers=bearer(t)).status_code for t in forged] == [401] * 5
+
+
+def test_working_keeps_you_signed_in_but_not_forever(client):
+    register(client)
+    now = int(datetime.now(timezone.utc).timestamp())
+
+    def extend(started_hours_ago):
+        token = security.create_token("alice", now - started_hours_ago * 3600)
+        return client.post("/session/extend", headers=bearer(token))
+    new = extend(7).json()["access_token"]
+    assert security.read_token(new)["start"] == now - 7 * 3600  # the clock of the whole session keeps running
+    assert extend(9).status_code == 401
+    assert client.post("/session/extend", headers=bearer("nonsense")).status_code == 401
 
 
 def test_guessing_is_slowed_down(client):

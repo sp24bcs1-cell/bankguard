@@ -12,7 +12,8 @@ import jwt
 from .config import SECRET_KEY
 
 ALGORITHM = "HS256"
-TOKEN_MINUTES = 15  # PCI DSS 8.2.8: staff must log in again after at most 15 idle minutes
+TOKEN_MINUTES = 15   # PCI DSS 8.2.8: staff must log in again after at most 15 idle minutes
+SESSION_HOURS = 8    # even someone who never stops working logs in again after one shift
 
 
 # --- passwords ---------------------------------------------------------------
@@ -29,19 +30,26 @@ DUMMY_HASH = hash_password(secrets.token_hex(16))
 
 
 # --- login tokens ------------------------------------------------------------
-def create_token(username: str) -> str:
-    expires = datetime.now(timezone.utc) + timedelta(minutes=TOKEN_MINUTES)
-    return jwt.encode({"sub": username, "exp": expires}, SECRET_KEY, algorithm=ALGORITHM)
+def create_token(username: str, session_start: int | None = None) -> str:
+    now = datetime.now(timezone.utc)
+    return jwt.encode({"sub": username, "exp": now + timedelta(minutes=TOKEN_MINUTES),
+                       "start": session_start or int(now.timestamp())}, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def decode_token(token: str) -> str | None:
+def read_token(token: str) -> dict | None:
     try:
         # Naming the algorithm ourselves stops the "alg: none" trick.
-        claims = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM],
-                            options={"require": ["exp", "sub"]})
-        return claims["sub"]
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp", "sub", "start"]})
     except jwt.PyJWTError:
         return None
+
+
+def extend_token(token: str) -> str | None:
+    """A new 15 minutes for someone who is still working. The start of the session never moves."""
+    claims = read_token(token)
+    if not claims or time.time() - claims["start"] > SESSION_HOURS * 3600:
+        return None
+    return create_token(claims["sub"], claims["start"])
 
 
 # --- one-time codes ----------------------------------------------------------

@@ -52,7 +52,7 @@ so only staff get that rule.
 | Letters and numbers | no | yes (PCI DSS 8.3.6) |
 | Lockout | no, or anyone could lock a customer out. Rate limit and one-time code instead | 30 minutes after 10 failures (PCI DSS 8.3.4) |
 | One-time code | when the risk is 40 or more | always (PCI DSS 8.4) |
-| Login expires | 15 minutes | 15 minutes (PCI DSS 8.2.8) |
+| Login expires | 15 minutes | after 15 idle minutes (PCI DSS 8.2.8), at the latest after 8 hours (our choice: one shift) |
 
 ## What this changed
 

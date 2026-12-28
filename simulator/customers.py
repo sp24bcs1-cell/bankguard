@@ -7,11 +7,13 @@ without them, spotting attacks would be too easy and the results would mean noth
 """
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 
 from detection.engine import Ev
 
+CREDENTIALS = Path("data/demo_credentials.json")  # git-ignored, demo accounts only
 HOME_COUNTRIES = ["PK", "AE", "SA", "GB", "US"]
 HOME_SHARES = [0.86, 0.05, 0.04, 0.03, 0.02]
 

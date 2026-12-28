@@ -68,6 +68,16 @@ what is normal for each customer and compares the session with it.
 19. What happens on a 429 answer, on a wrong key, and without internet?
 20. Why must the language model not decide about blocking?
 
+## 5. The dashboard (`dashboard.py`, `web/`)
+
+`dashboard.py` signs the analyst in and builds the menu. Each page is one file in `web/`. The pages
+only talk to the bank's API. `web/words.py` turns the measurements into plain sentences.
+
+21. Why does the dashboard use the API and never open the database itself?
+22. Why is a username shown as plain text, and what could an attacker do otherwise?
+23. The page refreshes itself every 10 seconds. Why must that not keep the analyst signed in?
+24. The demo history has 12 attacks but only 10 cases. What does that tell you?
+
 ## Hints
 
 1. A stolen database does not reveal passwords. The salt makes equal passwords look different, so one
@@ -98,3 +108,8 @@ what is normal for each customer and compares the session with it.
 19. Retry up to three times if the wait is short, otherwise the template. Wrong key: template at once.
 20. It can be wrong or be tricked, it is not repeatable, and nobody could explain the decision.
     A real example: our first report said a frozen transfer "was executed".
+21. The permission checks are in the API. A second way to the data would need the same checks again.
+22. Attackers choose the usernames they try. As Markdown, one could load an image from their server.
+23. Otherwise an unlocked computer would stay signed in all day. Only real clicks extend the login.
+24. Two attacks were missed or only asked for a code. No detector finds everything, and a dashboard
+    can only show what was detected. That is why the Test results page exists.

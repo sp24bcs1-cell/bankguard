@@ -5,10 +5,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from detection.engine import SCORED
+from detection.risk import MEDIUM
 from . import models, otp, report, schemas, security
 from .database import Base, SessionLocal, engine, get_db
 from .monitor import client_info, monitor
@@ -43,8 +45,8 @@ def limit(limiter: security.RateLimiter, key: str):
 
 # --- who is calling? ----------------------------------------------------------------------
 def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
-    username = security.decode_token(creds.credentials)
-    user = db.scalar(select(models.User).where(models.User.username == username)) if username else None
+    claims = security.read_token(creds.credentials)
+    user = db.scalar(select(models.User).where(models.User.username == claims["sub"])) if claims else None
     if not user:
         raise HTTPException(401, "Invalid or expired token")
     return user
@@ -119,6 +121,14 @@ def login_otp(data: schemas.OtpIn, request: Request, db: Session = Depends(get_d
         raise HTTPException(401, "Invalid or expired code")
     monitor.record(db, "login_confirmed", challenge.username, request)
     return {"access_token": security.create_token(challenge.username), "token_type": "bearer"}  # nosec B105 (a token type, not a password)
+
+
+@app.post("/session/extend")
+def extend_session(creds: HTTPAuthorizationCredentials = Depends(bearer), _: models.User = Depends(current_user)):
+    token = security.extend_token(creds.credentials)
+    if not token:
+        raise HTTPException(401, "Please log in again")
+    return {"access_token": token}
 
 
 @app.get("/me")
@@ -221,6 +231,36 @@ def get_alert(db: Session, alert_id: int) -> models.Alert:
 def list_alerts(_: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
     alerts = db.scalars(select(models.Alert).order_by(models.Alert.id.desc()).limit(200)).all()
     return [as_dict(a) | {"transfers": [as_dict(t) for t in session_transfers(db, a)]} for a in alerts]
+
+
+@app.get("/stats")
+def stats(_: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    """The numbers on the overview page. Everything covers the last 30 days, except what is still open."""
+    since = models.utcnow() - timedelta(days=30)
+    event, transfer, alert = models.Event, models.Transfer, models.Alert
+    recent = event.timestamp >= since
+
+    def flagged():
+        return func.coalesce(func.sum(case((event.risk >= MEDIUM, 1), else_=0)), 0)
+
+    def money(status):
+        return func.coalesce(func.sum(case((transfer.status == status, transfer.amount_paisa), else_=0)), 0)
+
+    hour = func.strftime("%Y-%m-%dT%H:00", event.timestamp)
+    hours = db.execute(select(hour, func.count(), flagged()).where(recent, event.event_type.in_(SCORED))
+                       .group_by(hour).order_by(hour)).all()
+    # Right password or a payment order: did it go straight through, or was a code or an analyst needed?
+    served, checked = db.execute(select(func.count(), flagged()).where(
+        recent, event.event_type.in_(["login_success", "transfer_requested"]))).one()
+    decided = dict(db.execute(select(alert.status, func.count()).where(alert.created_at >= since)
+                              .group_by(alert.status)).all())
+    return {
+        "hours": [{"hour": h, "total": total, "suspicious": suspicious} for h, total, suspicious in hours],
+        "served": served, "extra_check": checked,
+        "confirmed": decided.get("confirmed", 0), "false_alarms": decided.get("false_alarm", 0),
+        "open": db.scalar(select(func.count()).where(alert.status == "open")),
+        "stopped_paisa": db.scalar(select(money("rejected")).where(transfer.created_at >= since)),
+        "held_paisa": db.scalar(select(money("frozen")))}
 
 
 @app.post("/alerts/{alert_id}/report")

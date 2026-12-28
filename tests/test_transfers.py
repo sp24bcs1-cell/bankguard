@@ -69,6 +69,21 @@ def test_high_risk_is_frozen_until_the_analyst_decides(client, bank, force_risk,
     assert client.post(url, json={"decision": decision}, headers=bank["carol"]).status_code == 409
 
 
+def test_overview_numbers(client, bank, force_risk):
+    send(client, bank["alice"])
+    force_risk(90)
+    send(client, bank["alice"], amount=200_000)
+    stats = client.get("/stats", headers=bank["carol"]).json()
+    assert (stats["open"], stats["held_paisa"], stats["stopped_paisa"], stats["confirmed"]) == (1, 200_000, 0, 0)
+    assert (stats["served"], stats["extra_check"]) == (5, 1)  # 3 logins and 2 payments, one of them held
+    assert sum(h["total"] for h in stats["hours"]) == 5 and sum(h["suspicious"] for h in stats["hours"]) == 1
+    alert = client.get("/alerts", headers=bank["carol"]).json()[0]["id"]
+    client.post(f"/alerts/{alert}/decision", json={"decision": "confirm_attack"}, headers=bank["carol"])
+    stats = client.get("/stats", headers=bank["carol"]).json()
+    assert (stats["open"], stats["held_paisa"], stats["stopped_paisa"], stats["confirmed"]) == (0, 0, 200_000, 1)
+    assert client.get("/stats", headers=bank["alice"]).status_code == 403
+
+
 def test_only_analysts_see_alerts(client, bank):
     for method, path in (("GET", "/alerts"), ("POST", "/alerts/1/report"), ("POST", "/alerts/1/decision")):
         assert client.request(method, path).status_code in (401, 403)

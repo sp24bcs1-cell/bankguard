@@ -23,13 +23,13 @@ and a dishonest analyst. `/register` still tells an attacker whether a username 
 
 ## Results
 
-Run on 27 December 2026 in a Linux sandbox with Python 3.13. Run them again on your own computer and
+Run on 28 December 2026 in a Linux sandbox with Python 3.13. Run them again on your own computer and
 use your own output in the paper.
 
 | Check | Command | Result |
 |---|---|---|
-| Automated tests | `python -m pytest -q` | 78 passed |
-| Static analysis | `bandit -q -r app detection simulator ml dashboard.py` | no open findings, 4 false alarms marked in the code |
+| Automated tests | `python -m pytest -q` | 104 passed |
+| Static analysis | `bandit -q -r app detection simulator ml web dashboard.py launcher.py` | no open findings, 9 false alarms marked in the code |
 | Known vulnerabilities | `pip-audit -l` | 1 finding, see below |
 | Live attacks | `python -m simulator.security_check` | 8 of 8 passed |
 

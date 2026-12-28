@@ -9,7 +9,7 @@ applies to systems that handle card data, and BankGuard has none.
 | Analyst passwords of 15 or more characters, with letters and numbers | 8.3.6 at least 12 characters, with letters and numbers | PR.AA-01 | Yes |
 | Analyst account locked for 30 minutes after 10 failures | 8.3.4 lock after at most 10 attempts, for at least 30 minutes | PR.AA-03 | Yes |
 | One-time code at every analyst login | 8.4.2 multi-factor authentication for access to card systems | PR.AA-03 | Partly. The demo prints the code in the bank's window, a real bank sends it to a second device |
-| Logins expire after 15 minutes | 8.2.8 log in again after 15 idle minutes | PR.AA-03 | Yes, stricter: it also expires while in use |
+| Analysts are signed out after 15 minutes without a click, and after 8 hours in any case | 8.2.8 log in again after 15 idle minutes | PR.AA-03 | Yes. The automatic refresh of the page does not count as activity |
 | Analyst pages only for analysts | 7.2.1, 7.2.2 access follows the job, with as few rights as possible | PR.AA-05 | Yes, with two roles |
 | Every login and transfer logged, including failures | 10.2.1 audit logs are active, 10.2.1.4 failed access attempts are logged | PR.PS-04 | Yes |
 | Protection of the log | 10.3.2 log files cannot be changed by individuals | PR.PS-04 | **No.** Anyone with access to the database file can edit it |
