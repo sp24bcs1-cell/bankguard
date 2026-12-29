@@ -6,21 +6,9 @@ import numpy as np
 import pytest
 from sqlalchemy import select
 
-from app import models, monitor
+from app import models
 from app.database import SessionLocal
 from simulator import live_attack, seed_demo
-
-
-@pytest.fixture
-def history(client, tmp_path, monkeypatch):
-    """A small demo bank, with one analyst who was there before."""
-    monkeypatch.setattr(monitor, "risk_score", lambda rules, ml: 90 if rules else 5)
-    monkeypatch.setattr(seed_demo, "CREDENTIALS", tmp_path / "demo.json")
-    monkeypatch.setattr(live_attack, "CREDENTIALS", tmp_path / "demo.json")
-    with SessionLocal() as db:
-        db.add(models.User(username="carol", role="analyst", password_hash="x"))
-        db.commit()
-    seed_demo.main(n=20)
 
 
 def test_history_is_scored_and_decided(history):

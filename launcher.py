@@ -1,6 +1,6 @@
 """Starts everything with one double-click. BankGuard.bat calls this file.
 
-python launcher.py          start the bank and the dashboard, then open the browser
+python launcher.py          start the bank and the dashboard, then open both in the browser
 python launcher.py server   start only the bank
 python launcher.py reset    delete all cases and make a fresh month of demo history
 python launcher.py update   get the newest version from GitHub
@@ -118,11 +118,16 @@ def wait_until(ready, process, name: str, seconds: int = 90):
         time.sleep(0.3)
 
 
+def open_browser():
+    webbrowser.open(BANK)       # where the attacks happen
+    webbrowser.open(DASHBOARD)  # opened last, so it is the tab you see first
+
+
 def start(only_bank: bool):
     if bank_is_up() and (only_bank or dashboard_is_up()):
         print("BankGuard is already running.")
         if not only_bank:
-            webbrowser.open(DASHBOARD)
+            open_browser()
         return
     running = []
     try:
@@ -141,8 +146,10 @@ def start(only_bank: bool):
             running.append(subprocess.Popen(python(*SERVE_DASHBOARD), cwd=ROOT,  # nosec B603 (fixed command)
                                             stdout=subprocess.DEVNULL))
             wait_until(dashboard_is_up, running[-1], "The dashboard")
-            webbrowser.open(DASHBOARD)
-        print(f"\nBankGuard is running{'' if only_bank else ' at ' + DASHBOARD}.\n"
+            open_browser()
+        print("\nBankGuard is running.\n"
+              f"The bank's website, for the attacker:   {BANK}\n"
+              + ("" if only_bank else f"The dashboard, for the bank's analyst:  {DASHBOARD}\n") +
               "Keep this window open. Closing it stops everything.\n"
               "One-time codes appear below:\n", flush=True)
         while all(p.poll() is None for p in running):

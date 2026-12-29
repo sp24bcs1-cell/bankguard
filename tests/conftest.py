@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import main, models, monitor, otp, security  # noqa: E402
 from app.database import Base, SessionLocal, engine  # noqa: E402
+from simulator import live_attack, seed_demo  # noqa: E402
 
 PASSWORD = "correct-horse-battery-7"
 
@@ -65,3 +66,15 @@ def bank(client, codes, force_risk):
     replies = {n: client.post("/login", json={"username": n, "password": PASSWORD}) for n in ("alice", "bob")}
     replies["carol"] = staff_login(client, codes)
     return {n: {"Authorization": "Bearer " + r.json()["access_token"]} for n, r in replies.items()}
+
+
+@pytest.fixture
+def history(client, tmp_path, monkeypatch):
+    """A small demo bank, with one analyst who was there before."""
+    monkeypatch.setattr(monitor, "risk_score", lambda rules, ml: 90 if rules else 5)
+    monkeypatch.setattr(seed_demo, "CREDENTIALS", tmp_path / "demo.json")
+    monkeypatch.setattr(live_attack, "CREDENTIALS", tmp_path / "demo.json")
+    with SessionLocal() as db:
+        db.add(models.User(username="carol", role="analyst", password_hash="x"))
+        db.commit()
+    seed_demo.main(n=20)

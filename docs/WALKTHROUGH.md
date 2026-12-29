@@ -97,6 +97,17 @@ only talk to the bank's API. `web/words.py` turns the measurements into plain se
 23. The page refreshes itself every 10 seconds. Why must that not keep the analyst signed in?
 24. The demo history has 12 attacks but only 10 cases. What does that tell you?
 
+## 8. The bank's website (`bank_site/`, `simulator/desk.py`)
+
+The website is what a customer sees. It uses the same API as the simulator, so BankGuard judges a person
+and a script in the same way. The dark desk beside it is not part of the bank: it hands out what a real
+attacker would buy, such as stolen passwords and a rented server.
+
+34. How can one laptop look like a computer in Brazil? Why would this trick not work on a real bank?
+35. The website keeps the login in a variable and not in `localStorage`. What is the advantage?
+36. A customer sees "on hold" but never the risk score. Why?
+37. In "Stealing money", the login is allowed. Is that a mistake?
+
 ## Hints
 
 1. A stolen database does not reveal passwords. The salt makes equal passwords look different, so one
@@ -149,3 +160,10 @@ only talk to the bank's API. `web/words.py` turns the measurements into plain se
     reader must know, or the result looks stronger than it is.
 33. Most of them tried only a few passwords and left, and the rule waits for 10 failures. A login log of a
     server also has no devices, and those attackers used names without a history. The 21 made 58% of all tries.
+34. The desk sends headers with a made-up address, device and country, and the bank believes them only while
+    `SIMULATION_MODE=1`. A real bank reads the address from the connection itself, or from its own proxy.
+35. A script that gets into the page can read `localStorage`, even days later. A variable is gone when the
+    page is closed. The price: reloading the page signs you out.
+36. With the score, a thief could try amounts until the score is low enough.
+37. No. It is the customer's own phone, address and password, so nothing is unusual yet. This is why
+    BankGuard also judges every payment, and not only the login.

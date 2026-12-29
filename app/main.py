@@ -1,16 +1,19 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from detection.engine import SCORED
 from detection.risk import MEDIUM
+from simulator import desk
 from . import config, evidence, guard, models, origin, otp, report, schemas, security
 from .database import SessionLocal, get_db, prepare_tables
 from .monitor import client_info, monitor
@@ -39,6 +42,28 @@ def validation_error(request: Request, exc: RequestValidationError):
     # The default reply repeats the rejected input, which could be a password.
     errors = [{"field": str(e["loc"][-1]), "problem": e["msg"]} for e in exc.errors()]
     return JSONResponse(status_code=422, content={"detail": errors})
+
+
+# --- the bank's website -------------------------------------------------------------------
+SITE = Path(__file__).parent.parent / "bank_site"
+app.mount("/site", StaticFiles(directory=SITE))
+app.include_router(desk.router)  # answers 404 unless SIMULATION_MODE is on
+
+
+@app.get("/", include_in_schema=False)
+def website():
+    return FileResponse(SITE / "index.html")
+
+
+@app.middleware("http")
+async def protect_website(request: Request, call_next):
+    """The browser may only run this bank's own scripts and may not show the page inside another website."""
+    answer = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/site/"):
+        answer.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; form-action 'self'"
+        answer.headers["X-Content-Type-Options"] = "nosniff"
+        answer.headers["Cache-Control"] = "no-cache"  # ask for a newer version every time
+    return answer
 
 
 def limit(limiter: security.RateLimiter, key: str):
@@ -226,6 +251,15 @@ def create_transfer(data: schemas.TransferIn, request: Request,
             "transfer_id": transfer.id, "status": "otp_required",
             "challenge_id": otp.create(db, user.username, "transfer", transfer.id)})
     return finish(db, transfer, request)
+
+
+@app.get("/transfers")
+def my_transfers(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """The payments of this customer. The risk score stays inside the bank: a thief could learn from it."""
+    transfer = models.Transfer
+    rows = db.scalars(select(transfer).where(transfer.sender == user.username).order_by(transfer.id.desc()).limit(50))
+    return [{"id": t.id, "payee": t.payee, "amount_paisa": t.amount_paisa, "status": t.status,
+             "created_at": t.created_at} for t in rows]
 
 
 def finish(db: Session, transfer: models.Transfer, request: Request):

@@ -86,9 +86,13 @@ Keep the black window open: one-time codes appear there, and closing it stops ev
 | How it works | the idea in four steps, without technical words |
 | Test results | the measured numbers from the folder `results`, simulated and real |
 
+**Attack by hand:** http://127.0.0.1:8000 is the bank's own website. The dark desk beside it gives you what an
+attacker would have: a customer's name, stolen passwords, a rented server abroad. You type the attack yourself
+and watch the dashboard in a second window.
+
 | File | What it does |
 |---|---|
-| `BankGuard.bat` | starts everything (the desktop icon points here) |
+| `BankGuard.bat` | starts everything and opens the bank's website and the dashboard (the desktop icon points here) |
 | `windows\Start server only.bat` | starts only the bank |
 | `windows\Reset demo.bat` | a fresh month of demo history. Use it on the day you present |
 | `windows\Update BankGuard.bat` | gets the newest version from GitHub and installs what it needs |
@@ -96,7 +100,7 @@ Keep the black window open: one-time codes appear there, and closing it stops ev
 The same without the icon, each in its own window with `(venv)` active:
 
 ```
-uvicorn app.main:app                               (the bank, also shows the one-time codes)
+uvicorn app.main:app                               (the bank and its website, also shows the one-time codes)
 streamlit run dashboard.py                         (the dashboard)
 python -m simulator.live_attack brute_force        (attacks, see --help for the others)
 python -m simulator.security_check                 (security tests against your own API)
@@ -121,6 +125,7 @@ python -m app.check_groq
 | `detection/rules.py`, `risk.py`, `features.py` | rules, risk formula, feature choice |
 | `app/guard.py` | what BankGuard does when nobody answers, and how to undo it |
 | `app/origin.py`, `app/evidence.py`, `detection/networks.py` | where an attack came from, the evidence file, who runs a network |
+| `bank_site/`, `simulator/desk.py` | the bank's website, and the attacker's desk beside it |
 | `simulator/` | normal customers, attacks, dataset, live attack player, security check |
 | `dashboard.py`, `web/` | the dashboard: sign-in and menu, and one file per page |
 | `launcher.py`, `BankGuard.bat`, `windows/` | start, stop and reset with a double-click |

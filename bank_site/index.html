@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo Bank</title>
+<link rel="icon" href="/site/mark.svg">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+
+<!-- The attacker's desk. It is NOT part of the bank. desk.js fills it, and only in simulation mode. -->
+<aside id="desk" hidden aria-label="Attacker's desk"></aside>
+
+<div id="bank">
+  <header>
+    <a class="brand" href="/"><img src="/site/mark.svg" alt="" width="30" height="30"><b>Demo Bank</b></a>
+    <div id="account-bar" hidden><span id="who"></span><button class="quiet" id="sign-out">Sign out</button></div>
+  </header>
+
+  <main>
+    <p id="notice" role="status" hidden></p>
+
+    <form class="card narrow" id="sign-in" autocomplete="off">
+      <h1>Sign in to your account</h1>
+      <label>Username <input id="username" required maxlength="50" spellcheck="false" autocapitalize="none"></label>
+      <!-- Not type=password: the browser would offer to save every stolen password in the middle of a demo. -->
+      <label>Password <input id="password" class="dots" required spellcheck="false" autocapitalize="none"></label>
+      <button class="main">Sign in</button>
+      <p class="small">We never ask for your password by phone or e-mail.</p>
+    </form>
+
+    <form class="card narrow" id="code-form" autocomplete="off" hidden>
+      <h1>Is this really you?</h1>
+      <p id="code-text"></p>
+      <label>Six-digit code <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button class="main">Continue</button>
+      <button class="quiet" type="button" id="code-back">Cancel</button>
+    </form>
+
+    <section id="account" hidden>
+      <div class="card balance"><span>Balance</span><strong id="balance"></strong></div>
+      <form class="card" id="pay" autocomplete="off">
+        <h2>Send money</h2>
+        <div class="fields">
+          <label>To <input id="payee" list="payees" required maxlength="50" spellcheck="false" autocapitalize="none"></label>
+          <datalist id="payees"></datalist>
+          <label>Amount in rupees <input id="amount" inputmode="decimal" required></label>
+          <button class="main">Send</button>
+        </div>
+      </form>
+      <div class="card">
+        <h2>Your payments</h2>
+        <table><thead><tr><th>When</th><th>To</th><th class="right">Amount</th><th class="right">Status</th></tr></thead>
+          <tbody id="payments"></tbody></table>
+      </div>
+    </section>
+  </main>
+
+  <footer>Demo Bank is not a real bank. It was made for a study project, and all customers are made up.</footer>
+</div>
+
+<script src="/site/site.js"></script>
+<script src="/site/desk.js"></script>
+</body>
+</html>

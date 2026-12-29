@@ -8,7 +8,7 @@ import streamlit as st
 
 from detection.risk import CRITICAL
 from simulator import live_attack
-from .bank import api, still_working
+from .bank import API as BANK, api, still_working
 from .style import badge, bullets, header
 from .words import ALONE, ATTACKS, headline, money, name, rupees, shut_out
 
@@ -33,7 +33,9 @@ PATIENCE = 9  # seconds this page waits for BankGuard to act alone. It checks it
 
 
 def page():
-    header("Live demo", "Pick a visitor and watch what the bank does. Everything happens on this computer.")
+    header("Live demo", "Pick a visitor and watch what the bank does. Everything happens on this computer.").link_button(
+        "Attack by hand", BANK, icon=":material/open_in_new:", width="stretch",
+        help="Opens the bank's website, where you are the attacker yourself.")
     guard = api("GET", "/guard").json()
     st.session_state.night = guard["closed"]
     st.toggle("Night: the bank is closed and nobody answers", key="night", on_change=close_bank, args=(guard,),
@@ -68,7 +70,8 @@ def run(kind: str, guard: dict, screen):
     try:
         customers = live_attack.load_customers()
         parts = live_attack.prepare_loud(kind, np.random.default_rng(), customers,
-                                         paused=[a["username"] for a in guard["paused"]],
+                                         paused=[a["username"] for a in guard["paused"] + api("GET", "/alerts").json()[:50]
+                                                 if a.get("status", "open") == "open"],
                                          blocked=[b["ip"] for b in guard["blocked"]])
     except (FileNotFoundError, LookupError):
         st.error("The demo customers are missing or too old. Close BankGuard and double-click \u201cReset demo\u201d in the "
