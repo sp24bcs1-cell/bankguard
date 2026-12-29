@@ -1,38 +1,42 @@
 {
-  "sessions_main": 6892,
-  "attacks_main": 265,
-  "attack_share_main": 0.03845037724898433,
-  "sessions_unseen": 2661,
-  "attacks_unseen": 283,
+  "sessions_main": 7049,
+  "attacks_main": 345,
+  "attack_share_main": 0.0489431124982267,
+  "sessions_unseen": 2977,
+  "attacks_unseen": {
+    "low_and_slow_stuffing": 283,
+    "rotating_address_stuffing": 244,
+    "split_transfers": 40
+  },
   "h1": {
-    "majority_accuracy": 0.9615496227510156,
-    "majority_weighted_f1": 0.9427012870731535,
+    "majority_accuracy": 0.9510568875017733,
+    "majority_weighted_f1": 0.9271992109084402,
     "Rules only": {
-      "weighted_f1": 0.9805495034075125,
+      "weighted_f1": 0.9758891153217467,
       "ci95": [
-        0.977005425899186,
-        0.9839771897546586
+        0.9719208312223665,
+        0.9797941645987339
       ]
     },
     "ML only": {
-      "weighted_f1": 0.9914938858320452,
+      "weighted_f1": 0.992182006989015,
       "ci95": [
-        0.9894566100994703,
-        0.993562273552479
+        0.9900187322047902,
+        0.9941276636852823
       ]
     },
     "Hybrid": {
-      "weighted_f1": 0.9888934025053115,
+      "weighted_f1": 0.9886218756172604,
       "ci95": [
-        0.9865751618668092,
-        0.9912270963310847
+        0.9861617102356641,
+        0.9910173187467035
       ]
     }
   },
   "h2": [
     {
       "comparison": "Hybrid vs Rules only",
-      "mean_difference": 0.13841958596403195,
+      "mean_difference": 0.14913701117214836,
       "wins": 25,
       "ties": 0,
       "losses": 0,
@@ -41,17 +45,17 @@
     },
     {
       "comparison": "Hybrid vs ML only",
-      "mean_difference": -0.027460441249544377,
-      "wins": 1,
+      "mean_difference": -0.030984197534156682,
+      "wins": 0,
       "ties": 0,
-      "losses": 24,
-      "p_value": 1.1920928955078125e-07,
+      "losses": 25,
+      "p_value": 5.960464477539063e-08,
       "p_holm": 1.1920928955078125e-07
     }
   ],
   "h3": {
-    "train": 4786,
-    "test": 2106,
-    "test_attacks": 78
+    "train": 4901,
+    "test": 2148,
+    "test_attacks": 101
   }
 }

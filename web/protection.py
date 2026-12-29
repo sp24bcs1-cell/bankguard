@@ -98,10 +98,10 @@ def degrees() -> str:
 @st.cache_data
 def mistakes() -> list[str]:
     t = pd.read_csv(RESULTS / "night_watch.csv").set_index("who")
-    honest, known, new = t.loc["honest visits"], t.loc["known attacks"], t.loc["new kind of attack"]
+    honest, known, new = t.loc["honest visits"], t.loc["known attacks"], t.loc["new kinds of attack"]
     return [f"{100 * known.hold_the_money:.0f}% of known attacks were risky enough to hold the money, and "
             f"{100 * known.shut_out:.0f}% to shut the visitor out.",
             f"It also shut out {honest.visits * honest.shut_out:.0f} of {honest.visits:,.0f} honest visits. That is why "
             "everything can be undone.",
-            f"It is weaker against a slow, new kind of attack: {100 * new.shut_out:.0f}% was shut out, and "
+            f"It is weaker against new kinds of attack: {100 * new.shut_out:.0f}% were shut out, and "
             f"{100 * new.ask_for_a_code:.0f}% needed a code."]

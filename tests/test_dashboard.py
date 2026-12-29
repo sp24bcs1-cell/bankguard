@@ -102,6 +102,15 @@ def test_a_case_explains_itself(page):
     assert "Rs 50,000 **will be sent** now" in text
 
 
+def test_a_stolen_login_asks_the_right_question():
+    """This thief never logged in, so the analyst must not ask the customer about a login."""
+    features = dict.fromkeys(BEHAVIOURAL, 0) | {"login_moved": 2, "new_country": 1, "transfers": 1}
+    case = alert(transfers=[FROZEN], features=features, country="NL", rules=["session_hijacking"])
+    question = words.next_steps(case)[1]
+    assert "Did you just ask to send Rs 50,000 to bob from the Netherlands?" in question and "log in" not in question
+    assert any("copied" in clue for clue in words.clues(case))
+
+
 @pytest.mark.parametrize("button, choice", [("attack_1", "confirm_attack"), ("false_1", "false_alarm")])
 def test_each_button_sends_its_own_decision(page, button, choice):
     app = page("alerts", [alert()])

@@ -23,6 +23,7 @@ IN_WORDS = {
     "credential_stuffing": f"One address fails on {ACCOUNTS_PER_IP} or more different accounts within 10 minutes.",
     "impossible_travel": f"A login so far from the last one that the customer would need to travel faster than "
                          f"{TRAVEL_KMH} km/h, on a new device and in a new country.",
+    "session_hijacking": "A payment from a device and an address that never signed in. The open login was probably copied.",
     "abnormal_transfer": "An amount far outside what this customer usually sends, to someone they never paid before."}
 
 
@@ -34,7 +35,7 @@ def page():
     header("How it works", "From a login to a decision, in four steps.")
     st.html(FLOW + '<div class="flow">' + '<div class="arrow">&rarr;</div>'.join([
         step(1, "Someone visits", "A person logs in or sends money. BankGuard writes down when, from where and with which device."),
-        step(2, "Two kinds of checks", "Four fixed rules look for known tricks. Two learning models look for anything unusual."),
+        step(2, "Two kinds of checks", "Five fixed rules look for known tricks. Three learning models look for anything unusual."),
         step(3, "One number", "All checks are combined into one risk score from 0 to 100."),
         step(4, "The right reaction", "The higher the risk, the stronger the reaction, day and night. A person takes the final decision."),
     ]) + "</div>")
@@ -52,16 +53,17 @@ def page():
 
     rules, models = st.columns(2, gap="medium")
     with rules.container(border=True, key="card_rules", height="stretch"):
-        st.subheader("Four rules for known tricks", anchor=False)
+        st.subheader("Five rules for known tricks", anchor=False)
         st.html('<table class="plain">' + "".join(
             f"<tr><td><b>{RULE_NAMES[r]}</b> {badge(RULES[r]['attack'])}<br><span class='muted'>{IN_WORDS[r]}</span></td></tr>"
             for r in RULES) + "</table>")
         st.caption("The small codes come from MITRE ATT&CK, a public list of the tricks that attackers use. The limits come "
                    "from published standards.")
     with models.container(border=True, key="card_models", height="stretch"):
-        st.subheader("Two models that learned", anchor=False)
-        bullets(["Random Forest has seen thousands of normal visits and hundreds of attacks. It asks: does this look like an "
-                 "attack I know? It learned from our simulated bank and from logins modelled on a real service.",
+        st.subheader("Three models that learned", anchor=False)
+        bullets(["Random Forest and Gradient Boosting have seen thousands of normal visits and hundreds of attacks. They ask: "
+                 "does this look like an attack I know? Each learned in its own way, and BankGuard uses their average. They "
+                 "learned from our simulated bank and from logins modelled on a real service.",
                  "Isolation Forest was never told what an attack is. It asks: is this visit different from all others?"])
         st.subheader("Who decides what", anchor=False)
         bullets(["The computer may ask for a code, put a payment on hold, or shut a visitor out. All of that can be undone.",

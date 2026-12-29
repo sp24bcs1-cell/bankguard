@@ -3,7 +3,7 @@
 The first live model only ever saw our own simulator. Here the same detector is trained three
 ways and each version is tested on sessions it has never seen, from both worlds:
 
-    our simulator     the 6,892 simulated bank sessions
+    our simulator     the simulated bank sessions of the main period
     real logins       128,785 login sessions modelled on a real service, 86 confirmed takeovers
     both              both together, and both count equally
 
@@ -18,6 +18,10 @@ the simulator-only model would have stayed. The live system uses "both" all the 
 after seeing the numbers, for a reason the rule had not considered: the project should learn from real
 attacks, and there it finds many more. The cost is shown on the Test results page and in the paper.
 (The rule also expected the old model to disturb many honest real customers. It disturbed 2.7%.)
+
+Second run, with three models and five attacks: the same picture and the same choice. "Both" finds 58% of
+the real takeovers instead of 41%, for 0.03 less F1 on our own bank. ml/model_ablation.py looks into why
+58% is less than the 68% of the first run.
 """
 import json
 from pathlib import Path

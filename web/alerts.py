@@ -18,6 +18,7 @@ MEASUREMENTS = {
     "transfers": "Payments requested", "amount_ratio": "Largest amount, compared with usual",
     "amount_z": "Amount outlier score", "new_payee": "New payee (1 = yes)",
     "login_to_transfer_s": "Seconds from login to first payment",
+    "login_moved": "Payment from a device or address that never signed in (0 to 2)",
 }
 
 SCALE = f"""<style>

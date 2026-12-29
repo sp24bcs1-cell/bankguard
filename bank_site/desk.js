@@ -38,11 +38,16 @@
     scene = data; next = 0; tries = [];
     for (const b of picker.children) b.classList.toggle("on", b.dataset.kind === kind);
     leave();
-    if (scene.home_first) {  // the real customer, at home, a moment before the thief
+    let copied = null;
+    if (scene.home_login) {  // the real customer, at home, a moment before the thief
       pretend(0, 0);
-      await api("POST", "/login", scene.logins[0]);
+      copied = (await api("POST", "/login", scene.home_login)).data.access_token;
     }
     pretend(scene.place, scene.device);
+    if (scene.kind === "session_hijacking") {  // the thief has the open login itself
+      if (copied) await enter(copied);
+      else notice("The bank asked the real customer for a code, so there is no open login to copy. Press Start again.", "warn");
+    }
     fill();
     draw();
   }
@@ -81,7 +86,7 @@
       pay.disabled = $("account").hidden;
       parts.push(pay);
     }
-    if (tries.length && scene.logins.length === 1) {  // a list already shows its answers
+    if (tries.length && scene.logins.length <= 1) {  // a list already shows its answers
       const log = make("ul", "", "log");
       log.append(...tries.slice(-5).reverse().map((t) => { const l = make("li", t.what); l.append(make("em", t.answer, t.kind)); return l; }));
       parts.push(box("The bank's answers", log));

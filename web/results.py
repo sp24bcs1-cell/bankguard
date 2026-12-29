@@ -28,13 +28,13 @@ def live(trained_on: str = "both") -> pd.DataFrame:
 def page():
     header("Test results", "How many attacks does BankGuard catch, and how many honest customers does it disturb?")
     now = live()
-    bank, new, real = now.loc["simulated bank"], now.loc["held-out attack"], now.loc["real logins"]
+    bank, new, real = now.loc["simulated bank"], now.loc["held-out attacks"], now.loc["real logins"]
     cards([
         number_card("Known attacks", f"{100 * bank.recall:.0f}%", "caught, of kinds it learned from",
                     "Measured on our simulated bank", "Simulated"),
         number_card("Honest visits", f"{100 * bank.false_positive_rate:.1f}%", "disturbed by a code or a call",
                     "Measured on our simulated bank", "Simulated"),
-        number_card("New attacks", f"{100 * new.recall:.0f}%", "caught, of a kind it never saw",
+        number_card("New attacks", f"{100 * new.recall:.0f}%", "caught, of three kinds it never saw",
                     "Measured on our simulated bank", "Simulated"),
         number_card("Stolen accounts", f"{100 * real.recall:.0f}%",
                     f"found, {100 * real.false_positive_rate:.1f}% of others disturbed",
@@ -76,7 +76,7 @@ def before_and_after() -> str:
     groups = {"Realistic logins": [("Stolen accounts found", "real logins", "recall", 0),
                                    ("Honest logins disturbed", "real logins", "false_positive_rate", 1)],
               "Our simulated bank": [("Known attacks caught", "simulated bank", "recall", 0),
-                                     ("New attacks caught", "held-out attack", "recall", 0),
+                                     ("New attacks caught", "held-out attacks", "recall", 0),
                                      ("Honest visits disturbed", "simulated bank", "false_positive_rate", 1)]}
     return '<table class="plain">' + "".join(
         f"<tr><th>{group}</th><th class='right'>Before</th><th class='right'>After</th></tr>" + "".join(
@@ -129,7 +129,8 @@ def by_attack(bank: pd.Series) -> alt.LayerChart:
                        for who, value in ((NAMES["Rules only"], rules[kind]), ("BankGuard", bank[f"caught_{kind}"]))])
     order = [NAMES["Rules only"], "BankGuard"]
     base = alt.Chart(df).encode(
-        x=alt.X("Kind:N", title=None, sort=list(ATTACKS.values()), axis=alt.Axis(labelAngle=0, labelLimit=140)),
+        x=alt.X("Kind:N", title=None, sort=list(ATTACKS.values()), axis=alt.Axis(
+            labelAngle=0, labelExpr="split(datum.label, ' ')")),
         xOffset=alt.XOffset("Detector:N", sort=order),
         y=alt.Y("Caught:Q", title=None, scale=alt.Scale(domain=[0, 108]), axis=alt.Axis(values=[0, 50, 100])),
         tooltip=["Kind:N", "Detector:N", alt.Tooltip("Caught:Q", format=".0f", title="Caught (%)")])

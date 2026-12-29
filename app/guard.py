@@ -11,9 +11,9 @@ time, BankGuard shuts the attacker out by itself. The degrees:
 
 "In time" is a setting (5 minutes). When no analyst is on duty, BankGuard does not wait at all.
 
-Two limits on purpose. Everything it does alone can be undone with one click, because about 1 in 5,000
+Two limits on purpose. Everything it does alone can be undone with one click, because about 1 in 600
 honest visits also reaches 90 (see results/night_watch.csv). And it never releases money: that would be
-a mistake nobody can undo. The decision is made by the rules and the two models, never by the
+a mistake nobody can undo. The decision is made by the rules and the three models, never by the
 language model that writes reports.
 """
 from collections import defaultdict

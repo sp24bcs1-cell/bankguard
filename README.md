@@ -10,8 +10,8 @@ tested against 151 real attackers.
 ## What it does
 
 1. A mock bank API logs every login and transfer.
-2. A detection engine turns each client session into 15 behaviour measurements.
-3. Four rules mapped to MITRE ATT&CK and two models (Random Forest, Isolation Forest) judge them.
+2. A detection engine turns each client session into 16 behaviour measurements.
+3. Five rules mapped to MITRE ATT&CK and three models (Random Forest, Gradient Boosting, Isolation Forest) judge them.
 4. Both are merged into a risk score from 0 to 100, and the bank reacts:
 
 | Risk | Response |
@@ -48,6 +48,7 @@ These commands are for Command Prompt. If your prompt starts with `PS`, you are 
 ```
 python -m simulator.generate
 python -m ml.evaluate
+python -m ml.ablation
 python -m ml.replicate
 python -m ml.figures
 python -m ml.train
@@ -59,6 +60,7 @@ More experiments use data that is not simulated (sources: [STANDARDS.md](docs/ST
 ```
 python -m ml.real_logins
 python -m ml.both_worlds
+python -m ml.model_ablation
 python -m ml.real_attacks
 python -m ml.real_cards
 ```
@@ -82,7 +84,7 @@ Keep the black window open: one-time codes appear there, and closing it stops ev
 | Alerts | one case at a time: what happened, what to do now, where it came from, the evidence, the AI report |
 | Attack origins | a world map of real attackers and of this bank's cases, and who runs any internet address |
 | Protection | who is on duty, what BankGuard may do alone, and buttons to undo it |
-| Live demo | start a normal customer or one of the four attacks with a button, by day or at night |
+| Live demo | start a normal customer or one of the five attacks with a button, by day or at night |
 | How it works | the idea in four steps, without technical words |
 | Test results | the measured numbers from the folder `results`, simulated and real |
 
@@ -106,8 +108,8 @@ python -m simulator.live_attack brute_force        (attacks, see --help for the 
 python -m simulator.security_check                 (security tests against your own API)
 ```
 
-The demo history is a month of simulated customers and 12 simulated attacks. Every event went through
-the real detector, which raised a case for 10 of the 12.
+The demo history is a month of simulated customers and 15 simulated attacks. Every event went through
+the real detector, which raised a case for 14 of the 15 when we tried it. It also raised 18 false alarms.
 
 To test one real AI report, get a free key at [console.groq.com/keys](https://console.groq.com/keys),
 add the line `GROQ_API_KEY=your-key` to `.env`, and run:

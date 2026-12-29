@@ -52,6 +52,11 @@ def test_demo_attacks_are_easy_to_follow(history, kind):
         victim = customers[events[0].username]
         orders = [e for e in events if e.event_type == "transfer_requested"]
         assert events[0].ip == victim.home_ip and all(e.payee not in victim.payees for e in orders)
+    elif kind == "session_hijacking":  # the customer signs in at home, then the thief only pays
+        (home,), victim = parts[0][1], customers[events[0].username]
+        assert home.event_type == "login_success" and (home.ip, home.device) == (victim.home_ip, victim.devices[0])
+        assert not any(e.event_type.startswith("login") for e in events)
+        assert all(e.ip != home.ip and e.device not in victim.devices for e in events)
     elif kind != "normal":
         assert len(events) >= (2 if kind == "impossible_travel" else 15)
 
@@ -70,6 +75,21 @@ def test_a_thief_without_the_code_cannot_pay(monkeypatch):
          for k in ("login_success", "transfer_requested")}
     steps = list(live_attack.play(e.values(), {"alice": SimpleNamespace(password="secret")}))
     assert [s.code for s in steps] == [202, 0]
+
+
+def test_a_copied_login_uses_the_customers_token(monkeypatch):
+    used = []
+
+    def bank(path, body, e, token=None):
+        used.append(token)
+        return (200, {"access_token": "copied"}) if path == "/login" else (201, {"status": "frozen"})
+    monkeypatch.setattr(live_attack, "call", bank)
+    monkeypatch.setattr(live_attack.time, "sleep", lambda s: None)
+    login, pay = (live_attack.attacks.Ev(datetime(2026, 1, 1), k, "alice", "1.2.3.4", "phone", "BR", 100, "bob")
+                  for k in ("login_success", "transfer_requested"))
+    customers, tokens = {"alice": SimpleNamespace(password="secret")}, {}
+    list(live_attack.play([login], customers, tokens=tokens))
+    assert [s.answer for s in live_attack.play([pay], customers, tokens=tokens)] == ["frozen"] and used == [None, "copied"]
 
 
 def test_the_demo_skips_customers_and_addresses_that_are_shut_out(history):

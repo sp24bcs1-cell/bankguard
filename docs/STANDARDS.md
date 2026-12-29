@@ -1,8 +1,9 @@
 # Where every number comes from
 
 Each limit in `detection/` comes from a published source, chosen **before** the final experiments
-were run (see the commit "Base rules, risk formula and features on published standards"). Sources
-were read on 27 December 2026. "Adapted" means the source uses the number in a slightly different way.
+were run (see the commits "Base rules, risk formula and features on published standards" and "Fifth rule
+(stolen login), third model and two more held-out attacks"). Sources were read on 27 December 2026, those
+for the stolen login on 29 December. "Adapted" means the source uses the number in a slightly different way.
 
 There is no single official standard that says "this is a bank attack". These are the published
 defaults of large vendors, regulators and NIST, which is what banks themselves start from.
@@ -31,6 +32,7 @@ the last 10. Both are Okta defaults.
 | confidence | measured: how often the rule was right in the training data |
 | limits 40, 70 and 90 | [CVSS v4.0](https://www.first.org/cvss/v4.0/specification-document): medium starts at 4.0, high at 7.0, critical at 9.0. CVSS rates software flaws, so we borrow the levels, not the method |
 | noisy OR to combine everything | a known way to join independent evidence. No standard prescribes it |
+| average of Random Forest and Gradient Boosting | our choice, made before the results: both answer the same question, so they count as one opinion |
 
 ## Acting alone and evidence (`app/guard.py`, `app/evidence.py`)
 
@@ -49,9 +51,14 @@ How often acting alone goes wrong was measured with the live model on three new 
 
 | Visits | Code needed | Money held | Shut out |
 |---|---|---|---|
-| 25,030 honest | 1.5% | 0.3% | 5 visits (0.02%) |
-| 795 known attacks | 95% | 91% | 84% |
-| 733 tries of the held-out attack | 39% | 1% | 1% |
+| 25,316 honest | 1.8% | 0.9% | 44 visits (0.17%) |
+| 1,035 known attacks | 96% | 93% | 90% |
+| 1,610 sessions of the three held-out attacks | 49% | 37% | 7% |
+
+**This got worse for honest customers.** The version with two models shut out 5 of 25,030 honest visits. Of
+the 44 now, 27 changed their network or device in the middle of a visit, for example from Wi-Fi to mobile
+data. The older test had no such customers. The other 17 come from the new version itself. All of it can be
+undone, but a real bank would first have to look at the limit of 90.
 
 ## Features (`detection/features.py`)
 
@@ -94,9 +101,8 @@ The last line is the price: stricter rules miss more attacks. The models find th
 
 | Data | What was tested | Result |
 |---|---|---|
-| 283,726 card payments, 473 frauds ([ULB](https://doi.org/10.1109/TNNLS.2017.2736643)) | the two models and the limit of 40 | F1 0.83, and 0.79 when trained on day 1 and tested on day 2 |
-| 128,785 login sessions, 86 confirmed takeovers ([Wiefling et al.](https://doi.org/10.1145/3546069), CC BY 4.0) | login rules, login features, both models | rules found 2 of 86. The models, trained on this data, found 46% and disturbed 3.7% of normal logins |
-
+| 283,726 card payments, 473 frauds ([ULB](https://doi.org/10.1109/TNNLS.2017.2736643)) | the three models and the limit of 40 | F1 0.83. Trained on day 1 and tested on day 2: 0.67, and 0.79 without Gradient Boosting |
+| 128,785 login sessions, 86 confirmed takeovers ([Wiefling et al.](https://doi.org/10.1145/3546069), CC BY 4.0) | login rules, login features, all models | rules found 2 of 86. The models, trained on this data, found 37% and disturbed 3.7% of normal logins |
 | 151 real attackers with 1,484 passwords, on two real servers ([loghub](https://github.com/logpai/loghub), [Elastic](https://github.com/elastic/examples)) | the live model, never trained on them | noticed 21 attackers, who made 58% of all tries. 3 of the 5 real users would have needed a code |
 
 **What the live model learned from.** Since 29 December it learns from the simulated bank and from the
@@ -104,10 +110,10 @@ login data together (`ml/both_worlds.py`, 25 folds, limit 40):
 
 | Tested on | Simulator only | Both |
 |---|---|---|
-| Login data: takeovers found / normal logins disturbed | 43% / 2.7% | 68% / 4.0% |
-| Simulated bank: attacks found / normal visits disturbed | 97% / 1.1% | 96% / 1.4% |
-| Simulated bank: F1 | 0.87 | 0.84 |
-| Held-out attack: found | 55% | 41% |
+| Login data: takeovers found / normal logins disturbed | 41% / 1.3% | 58% / 4.2% |
+| Simulated bank: attacks found / normal visits disturbed | 96% / 1.1% | 96% / 1.5% |
+| Simulated bank: F1 | 0.89 | 0.85 |
+| Three held-out attacks: found on average | 62% | 56% |
 
 Before the run we wrote down when we would switch: at most 0.02 less F1 on the simulated bank, and half the
 false alarms on the login data. Neither came true, so by our own rule the old model should have stayed.
@@ -115,6 +121,14 @@ We switched anyway, because the project should learn from real behaviour and fin
 there. That choice was made after seeing the numbers, so say so when you present them. To go back:
 `python -m ml.train --simulator-only`. The tables in the paper that compare rules, ML and hybrid still use
 the simulator only.
+
+**What the third model brought.** Little, and we say so. `python -m ml.model_ablation` leaves one model out
+at a time (5 folds). Without Gradient Boosting the simulated bank gets the same F1 (0.85) and the login data
+63% instead of 60%. Its one clear gain is certainty: the three held-out attacks reach the critical limit of 90
+in 16%, 18% and 47% of cases, and in 0%, 0% and 14% without it. That limit decides whether BankGuard acts
+alone at night. On the card payments it made the day-2 test worse. The version before this one, with two
+models and four attacks, found 68% of the takeovers in the login data. The third model explains only a small
+part of that drop. With 86 takeovers, one more or less is already more than one point.
 
 The login data keeps the behaviour of a real service, but its values were replaced by artificial ones
 before publication. **The most useful finding:** 80% of the real takeovers came from a new country,

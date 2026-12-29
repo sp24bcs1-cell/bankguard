@@ -2,4 +2,5 @@ rule,fired,on_attacks,on_normal,precision
 brute_force,35,35,0,1.0
 credential_stuffing,27,27,0,1.0
 impossible_travel,91,90,1,0.989010989010989
-abnormal_transfer,67,36,31,0.5373134328358209
+session_hijacking,55,51,4,0.9272727272727272
+abnormal_transfer,99,68,31,0.6868686868686869

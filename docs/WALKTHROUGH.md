@@ -55,9 +55,9 @@ what is normal for each customer and compares the session with it.
 11. Why are IP address and account number not features? What does the leaky baseline show?
 12. Why 25 fold scores and not 5? Why is even that p-value only indicative, and what does
     `ml/replicate.py` add?
-13. Always answering "normal" is right 96.2% of the time. Why is that useless, and which numbers do
+13. Always answering "normal" is right 95.1% of the time. Why is that useless, and which numbers do
     you report instead?
-14. The held-out attack: what was found, what was missed, and why?
+14. The three held-out attacks: what was found, what was missed, and why?
 15. Why does a rule that is often wrong get a lower strength, and who decides how much lower?
 16. The rules work well on the simulator but found only 2 of 86 real takeovers. Why?
 17. Only 1 in 95,000 real logins is a takeover. What does that do to the precision?
@@ -95,7 +95,7 @@ only talk to the bank's API. `web/words.py` turns the measurements into plain se
 21. Why does the dashboard use the API and never open the database itself?
 22. Why is a username shown as plain text, and what could an attacker do otherwise?
 23. The page refreshes itself every 10 seconds. Why must that not keep the analyst signed in?
-24. The demo history has 12 attacks but only 10 cases. What does that tell you?
+24. The demo history has 15 attacks, 14 real cases and 18 false alarms. What does that tell you?
 
 ## 8. The bank's website (`bank_site/`, `simulator/desk.py`)
 
@@ -107,6 +107,14 @@ attacker would buy, such as stolen passwords and a rented server.
 35. The website keeps the login in a variable and not in `localStorage`. What is the advantage?
 36. A customer sees "on hold" but never the risk score. Why?
 37. In "Stealing money", the login is allowed. Is that a mistake?
+
+## 9. The parts that were added last (T1539, Gradient Boosting, ablation)
+
+38. A thief copies the login of a customer. Why do the password and the one-time code not help?
+39. The rule for stolen logins wants a new device AND a new address. Why not one of the two?
+40. Random Forest and Gradient Boosting both use decision trees. What is the difference?
+41. Why does BankGuard take the average of those two, and not count them as two separate signs?
+42. What does the ablation show? Which group of measurements matters most?
 
 ## Hints
 
@@ -126,8 +134,9 @@ attacker would buy, such as stolen passwords and a rented server.
 12. With 5 pairs the smallest possible two-sided p-value is 0.0625. The 25 folds share training data.
     The ten separate banks do not.
 13. It finds no attack at all. Precision, recall, F1 and false-positive rate for the attack class.
-14. Nearly every try on a real customer was found, no try on a made-up username. Those have no history,
-    so nothing looks unusual.
+14. Of the slow and the rotating stuffing, nearly nine in ten tries on a real customer were found, but no
+    try on a made-up username. Those have no history, so nothing looks unusual. Of the split transfers, 80%
+    were found.
 15. A false alarm annoys an honest customer. The confidence is measured on training data as
     (right alarms + 1) / (all alarms + 2), so nobody has to guess it.
 16. The simulator's attacker logs in minutes or hours after the customer. Real ones came days or weeks
@@ -141,11 +150,11 @@ attacker would buy, such as stolen passwords and a rented server.
 21. The permission checks are in the API. A second way to the data would need the same checks again.
 22. Attackers choose the usernames they try. As Markdown, one could load an image from their server.
 23. Otherwise an unlocked computer would stay signed in all day. Only real clicks extend the login.
-24. Two attacks were missed or only asked for a code. No detector finds everything, and a dashboard
-    can only show what was detected. That is why the Test results page exists.
+24. One attack was missed. No detector finds everything, and a dashboard can only show what was detected.
+    The false alarms show the base-rate problem: honest visits are so many that even about 1% is a lot.
 25. The thief is still logged in and can try again, change tricks or look at private data. Shutting them out
     ends the attack, freezing only stops one payment.
-26. On new simulated banks, 81 of 25,030 honest visits reached 70, but only 5 reached 90. Alone, it should
+26. On new simulated banks, 222 of 25,316 honest visits reached 70, but only 44 reached 90. Alone, it should
     only act when it is very sure.
 27. It never releases money, because nobody can undo that. It never lets the language model decide.
 28. Only accounts that were really entered are paused. Your own address is not blocked either, if you used
@@ -154,8 +163,8 @@ attacker would buy, such as stolen passwords and a rented server.
     account was opened by somebody whom the bank knows.
 30. Many customers can share one address, so the provider needs the port and the exact second. The
     fingerprint shows whether anybody changed the file after the download.
-31. Better: 68% of the takeovers in the login data instead of 43%. Worse: more honest logins disturbed (4.0%
-    instead of 2.7%), and 41% of the held-out attack instead of 55%.
+31. Better: 58% of the takeovers in the login data instead of 41%. Worse: more honest logins disturbed (4.2%
+    instead of 1.3%), and 56% of the held-out attacks instead of 62%.
 32. A rule written down before the test protects you from picking the numbers you like. If you leave it, the
     reader must know, or the result looks stronger than it is.
 33. Most of them tried only a few passwords and left, and the rule waits for 10 failures. A login log of a
@@ -167,3 +176,14 @@ attacker would buy, such as stolen passwords and a rented server.
 36. With the score, a thief could try amounts until the score is low enough.
 37. No. It is the customer's own phone, address and password, so nothing is unusual yet. This is why
     BankGuard also judges every payment, and not only the login.
+38. The customer already proved who they are. The bank only sees a valid token, which was made after the
+    password and the code were checked.
+39. A phone that leaves the Wi-Fi gets a new address, and that is normal. Our test bank has such customers. A
+    new device and a new address together, without a login, almost never happen to an honest person.
+40. The forest grows many trees independently and takes a vote. Boosting grows one tree after the other, and
+    each new tree works on the mistakes of the trees before it.
+41. Both learned from the same examples, so they often make the same mistake. Counted twice, that mistake
+    would look very certain.
+42. Without place and device, F1 falls from 0.92 to 0.51, and without the payments to 0.84. The other two
+    groups change almost nothing on known attacks. But without the group about failed logins, recall on the
+    three new attacks falls from 61% to 47%.

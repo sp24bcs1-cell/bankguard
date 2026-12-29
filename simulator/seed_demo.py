@@ -1,7 +1,7 @@
 """Fills the live database with 40 demo customers and 30 days of history: python -m simulator.seed_demo
 
 Without history nothing is "unusual", so the demo needs customers with habits. The history also holds
-12 past attacks. Every event goes through the same detection code as the live bank, so what the
+15 past attacks. Every event goes through the same detection code as the live bank, so what the
 dashboard shows about the past was really detected (or really missed), not written by hand.
 
 To start over, stop the bank and run: python -m simulator.seed_demo --fresh
@@ -25,19 +25,24 @@ from .customers import CREDENTIALS, make_customers, ordinary_activity
 
 DAYS = 30
 ATTACKS = 3  # of each kind
-# Chosen because this schedule shows every outcome: 10 of the 12 attacks raise an alert, 2 do not.
+# Chosen because this schedule shows every rule at work, and one of the 15 attacks raises no alert.
 # It is for showing the dashboard only. The measured results come from ml/evaluate.py.
-SCHEDULE = 12
+SCHEDULE = 13
 
 
-def past_attacks(rng, customers, start) -> list[list]:
-    """12 attacks, spread over the month. None in the last day, so the dashboard starts calm."""
+def past_attacks(rng, customers, start, normal) -> list[list]:
+    """15 attacks, spread over the month. None in the last day, so the dashboard starts calm."""
     names = [c.username for c in customers]
     kinds = list(rng.permutation([*attacks.ONE_VICTIM, *attacks.MANY_VICTIMS] * ATTACKS))
+    homes = [e for visit in normal for e in visit if e.event_type == "login_confirmed"]
+    by_name = {c.username: c for c in customers}
     out = []
     for i, kind in enumerate(kinds):
         t = start + timedelta(days=2 + (DAYS - 4) * i / len(kinds), hours=float(rng.uniform(0, 24)))
-        if kind in attacks.ONE_VICTIM:
+        if kind == "session_hijacking":  # only an open login can be copied, so take the next one after t
+            home = min((e for e in homes if e.timestamp >= t), key=lambda e: e.timestamp)
+            out.append(attacks.session_hijacking(rng, by_name[home.username], home.timestamp, names, home))
+        elif kind in attacks.ONE_VICTIM:
             out.append(attacks.ONE_VICTIM[kind](rng, customers[int(rng.integers(len(customers)))], t, names))
         else:
             out.append(attacks.MANY_VICTIMS[kind](rng, list(rng.permutation(customers)), t, names))
@@ -108,8 +113,8 @@ def main(n: int = 40, seed: int = 5, fresh: bool = False):
                                balance_paisa=200_000_000) for u, p in passwords.items())
         until = models.utcnow() - timedelta(hours=1)
         normal = [[e for e in s if e.timestamp < until] for s in ordinary_activity(rng, customers, start, DAYS + 1)]
-        print("Playing 30 days of customers and 12 attacks through the detector (about a minute)...")
-        replay(db, normal, past_attacks(np.random.default_rng(SCHEDULE), customers, start))
+        print("Playing 30 days of customers and 15 attacks through the detector (about a minute)...")
+        replay(db, normal, past_attacks(np.random.default_rng(SCHEDULE), customers, start, normal))
         paid = {c.username: Counter() for c in customers}
         for sender, payee in db.execute(select(models.Transfer.sender, models.Transfer.payee)
                                         .where(models.Transfer.status == "completed")):

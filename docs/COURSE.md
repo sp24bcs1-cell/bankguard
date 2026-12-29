@@ -12,7 +12,7 @@ Text in [square brackets] is for Toman to write.
 
 ## Role of AI
 
-- **Detection:** Random Forest and Isolation Forest from scikit-learn, trained on simulated sessions and on
+- **Detection:** Random Forest, Gradient Boosting and Isolation Forest from scikit-learn, trained on simulated sessions and on
   logins modelled on a real service.
   They give a score. Fixed limits on the final risk score decide what happens.
 - **Incident reports:** `openai/gpt-oss-20b`, called through the Groq API. It gets masked facts and
@@ -27,6 +27,6 @@ Text in [square brackets] is for Toman to write.
 | Coding | Python API, simulator, machine learning pipeline, statistics, dashboard, tests |
 | Co-intelligence | The AI drafts the report and the analyst decides. How much the system may do alone depends on the risk and on whether somebody is on duty, and all of it can be undone |
 | Cloud Skills | The weakest area. A cloud-hosted model (Groq) is called with the key in an environment variable, retries and a fallback, and the code is on GitHub. Nothing is deployed to a cloud. That is future work. |
-| Cyber Security | Secure login and transfers, rules mapped to MITRE ATT&CK, threat model, security tests, compliance mapping |
+| Cyber Security | Secure login and transfers, rules mapped to MITRE ATT&CK, STRIDE threat model, security tests, compliance mapping |
 | Communication | Incident reports, system diagram, research paper, live demo |
-| Creativity | Own attack simulator, combined risk score, one-time code only when risk is raised, degrees of acting alone, attack origins and evidence file, an attack held out of training |
+| Creativity | Own attack simulator, combined risk score, one-time code only when risk is raised, degrees of acting alone, attack origins and evidence file, three attacks held out of training |

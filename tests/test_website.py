@@ -48,7 +48,7 @@ def test_every_scene_hands_out_what_it_promises(history, client, kind):
     customers = live_attack.load_customers()
     kit = client.get(f"/desk/{kind}").json()
     right = [x for x in kit["logins"] if x["username"] in customers and customers[x["username"]].password == x["password"]]
-    assert len(right) == (0 if kind == "brute_force" else 1)
+    assert len(right) == (0 if kind in ("brute_force", "session_hijacking") else 1)
     if kind == "credential_stuffing":
         assert kit["logins"][-1] == right[0] and len({x["username"] for x in kit["logins"]}) == len(kit["logins"]) == 12
     if kind in ("normal", "fraudulent_transfer"):
@@ -57,8 +57,21 @@ def test_every_scene_hands_out_what_it_promises(history, client, kind):
         assert (payment["payee"] in victim.payees) == (kind == "normal") and payment["payee"] in customers
         assert payment["amount"] * 100 <= 100_000_000
     else:
-        home = customers[kit["logins"][-1]["username"]]
+        home = customers[kit["victim"] or kit["logins"][-1]["username"]]
         assert headers(kit)["x-client-ip"].startswith("203.0.113.") and headers(kit)["x-country"] != home.country
+
+
+def test_a_stolen_login_is_put_on_hold(history, client):
+    kit = client.get("/desk/session_hijacking").json()
+    assert kit["logins"] == []  # this thief never sees the password
+    login = client.post("/login", json=kit["home_login"], headers=headers(kit, 0, 0))
+    thief = headers(kit) | {"Authorization": f"Bearer {login.json()['access_token']}"}
+    pay = {"payee": kit["payment"]["payee"], "amount_paisa": kit["payment"]["amount"] * 100}
+    assert client.post("/transfers", json=pay, headers=thief).json()["status"] == "frozen"
+    with SessionLocal() as db:
+        case = db.scalar(select(models.Alert).where(models.Alert.status == "open"))
+        assert "session_hijacking" in case.rules and case.username == kit["victim"]
+        assert case.ip == headers(kit)["x-client-ip"]
 
 
 def test_todays_victims_get_a_rest(history, client):

@@ -1,6 +1,6 @@
 """Plays one attack against your own running bank: python -m simulator.live_attack brute_force
 
-Choices: normal, brute_force, credential_stuffing, impossible_travel, fraudulent_transfer.
+Choices: normal, brute_force, credential_stuffing, impossible_travel, fraudulent_transfer, session_hijacking.
 It uses the same attack code as the training data, with the waiting times shortened. The address is
 fixed to this computer on purpose: this tool is only for testing your own project.
 
@@ -49,9 +49,13 @@ def call(path, body, e, token=None):
     return r.status_code, r.json()
 
 
-def play(events, customers, honest: bool = False):
-    """Send the events to the bank one by one and yield a Step for each."""
-    tokens = {}
+def play(events, customers, honest: bool = False, tokens: dict | None = None):
+    """Send the events to the bank one by one and yield a Step for each.
+
+    tokens = the open logins. Give the same dict to two calls, and the second visitor uses the logins of
+    the first. That is exactly what a thief does with a copied login.
+    """
+    tokens = {} if tokens is None else tokens
     for e in events:
         if honest and e.event_type == "transfer_requested":
             time.sleep(TYPING_SECONDS)
@@ -86,7 +90,7 @@ def prepare(kind: str, rng, customers: dict, victim=None) -> list[tuple[str, lis
     names = list(customers)
     victim = victim or customers[str(rng.choice(names))]
     parts = []
-    if kind in ("normal", "impossible_travel"):
+    if kind in ("normal", "impossible_travel", "session_hijacking"):
         visit = [at_home(victim, "login_success")]
         if kind == "normal":
             visit.append(at_home(victim, "transfer_requested", int(victim.usual_amount) * 100, victim.payees[0]))
@@ -104,6 +108,8 @@ def is_loud(kind: str, events, customer) -> bool:
         return 15 <= len(events) <= 40
     if kind == "credential_stuffing":
         return 15 <= len(events) <= 35  # stay below the limit of 40 logins a minute for one address
+    if kind == "session_hijacking":
+        return events[0].device not in customer.devices
     if kind == "fraudulent_transfer":   # malware on the customer's own phone: nothing about the login looks odd
         orders = [e for e in events if e.event_type == "transfer_requested"]
         return (events[0].ip == customer.home_ip and orders[0].amount_paisa > 1500 * customer.usual_amount
@@ -132,9 +138,10 @@ def main():
     a = p.parse_args()
     customers = load_customers()
     victim = customers[a.victim] if a.victim else None
+    tokens = {}
     for title, events in prepare(a.kind, np.random.default_rng(a.seed), customers, victim):
         print(title)
-        for s in play(events, customers, honest=not title.startswith("Attack")):
+        for s in play(events, customers, honest=not title.startswith("Attack"), tokens=tokens):
             e = s.event
             if e.event_type.startswith("login"):
                 print(f"  login    {e.username:11} from {e.ip:15} {e.country}  ->  {s.code} {s.answer}")

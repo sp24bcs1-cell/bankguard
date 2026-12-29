@@ -1,5 +1,5 @@
 test,comparison,mean_difference,wins,losses,p_value
-known attacks,Hybrid vs Rules only,0.13148773092505572,10,0,0.001953125
-known attacks,Hybrid vs ML only,-0.014858924696731335,1,9,0.00390625
-held-out attack,Hybrid vs Rules only,0.728941552070972,10,0,0.001953125
-held-out attack,Hybrid vs ML only,-0.005386384585346349,0,10,0.001953125
+known attacks,Hybrid vs Rules only,0.16709465972454612,10,0,0.001953125
+known attacks,Hybrid vs ML only,-0.017265669671774987,1,9,0.00390625
+held-out attacks,Hybrid vs Rules only,0.6043303221753964,10,0,0.001953125
+held-out attacks,Hybrid vs ML only,-0.024565852456964764,0,10,0.001953125

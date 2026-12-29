@@ -10,6 +10,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier, IsolationForest, RandomForestClassifier
+from threadpoolctl import ThreadpoolController
 
 from .features import BEHAVIOURAL
 from .risk import confidence, ml_strength, risk_score
@@ -17,6 +18,7 @@ from .rules import RULES
 
 MODEL_PATH = Path("models/detector.joblib")
 VERSION = 3  # 2: also learned from real login behaviour. 3: Gradient Boosting and stolen logins. An older saved model is trained again.
+THREADS = ThreadpoolController()
 
 
 class Detector:
@@ -75,7 +77,10 @@ class Detector:
 
     def score_one(self, features: dict) -> float:
         x = np.array([[features[c] for c in self.columns]], dtype=float)
-        probability = (self.rf.predict_proba(x)[0, 1] + self.boost.predict_proba(x)[0, 1]) / 2
+        # Gradient Boosting would wake up every processor core for this single session. On a busy computer the
+        # cores then wait for each other, and one answer took seconds instead of milliseconds.
+        with THREADS.limit(limits=1, user_api="openmp"):
+            probability = (self.rf.predict_proba(x)[0, 1] + self.boost.predict_proba(x)[0, 1]) / 2
         return float(ml_strength(probability, self.anomaly(x)[0], self.anomaly_confidence))
 
 

@@ -61,6 +61,13 @@ SCENES = {
                   "Press Fill in the payment. It sends a lot of money to your helper.",
                   "Press Send."],
         "watch": "The payment is put on hold before any money moves."},
+    "session_hijacking": {
+        "title": "A stolen login", "story": "The customer is signed in at home. Your malware copied that open login to your own "
+                                            "computer, so you never needed the password.",
+        "steps": ["You are in the account already. The bank asked for no password and no code.",
+                  "Press Fill in the payment. It sends a lot of money to your helper.",
+                  "Press Send."],
+        "watch": "BankGuard sees a payment from a computer that never signed in. A login does not jump to another place."},
 }
 
 
@@ -113,7 +120,9 @@ def set_up(kind: str, avoid: str = "", db: Session = Depends(get_db)):
     return {**SCENES[kind], "kind": kind, "victim": "" if many else victim.username, "places": places, "devices": devices,
             "place": 0 if at_home else len(places) - len(abroad), "device": 0 if at_home else len(devices) - 1,
             "logins": stolen(kind, rng, customers, victim), "payment": payment(kind, rng, customers, victim),
-            "home_first": kind == "impossible_travel"}
+            # The real customer signs in at home, a moment before the thief comes.
+            "home_login": {"username": victim.username, "password": victim.password}
+                          if kind in ("impossible_travel", "session_hijacking") else None}
 
 
 def free_server(rng, db: Session) -> str:
@@ -126,6 +135,8 @@ def free_server(rng, db: Session) -> str:
 def stolen(kind: str, rng, customers: dict, victim) -> list[dict]:
     if kind == "brute_force":
         return [{"username": victim.username, "password": guess} for guess in GUESSES]
+    if kind == "session_hijacking":
+        return []  # this thief has the open login, not the password
     right = {"username": victim.username, "password": victim.password}
     if kind != "credential_stuffing":
         return [right]

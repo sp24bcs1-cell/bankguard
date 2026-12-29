@@ -23,6 +23,8 @@ SCENES = {  # kind: (title, what the visitor does, what to watch for)
                           "The right password alone is not enough."),
     "fraudulent_transfer": (ATTACKS["fraudulent_transfer"], "Controls the customer's phone and sends a large payment.",
                             "The login looks normal. Only the payment gives it away."),
+    "session_hijacking": (ATTACKS["session_hijacking"], "Copies the open login of a customer. No password needed.",
+                          "A login does not jump to another computer in another place."),
 }
 ANSWERS = {200: ("Let in", "green"), 202: ("Right password, code needed", "amber"), 401: ("Wrong password", ""),
            429: ("Blocked, too many tries", "red"), 403: ("Address is blocked", "red")}
@@ -40,11 +42,11 @@ def page():
     st.session_state.night = guard["closed"]
     st.toggle("Night: the bank is closed and nobody answers", key="night", on_change=close_bank, args=(guard,),
               help="BankGuard then does not wait for a person. In a critical case it shuts the visitor out by itself.")
-    columns = st.columns(len(SCENES))
+    columns = [column for _ in range(2) for column in st.columns(len(SCENES) // 2)]
     clicked = None
     for column, (kind, (title, text, _)) in zip(columns, SCENES.items()):
         with column.container(border=True, key=f"card_{kind}", gap="small"):
-            st.html(f'<b>{title}</b><div class="muted" style="font-size:.88rem;margin-top:.3rem;min-height:4.2rem">{text}</div>')
+            st.html(f'<b>{title}</b><div class="muted" style="font-size:.88rem;margin-top:.3rem;min-height:2.7rem">{text}</div>')
             if st.button("Start", key=f"start_{kind}", width="stretch", type="secondary" if kind == "normal" else "primary"):
                 clicked = kind
     area = st.empty()  # one place for the running and the finished demo, so the old one never stays below the new one
@@ -77,10 +79,10 @@ def run(kind: str, guard: dict, screen):
         st.error("The demo customers are missing or too old. Close BankGuard and double-click \u201cReset demo\u201d in the "
                  "folder windows.")
         return
-    steps = []
+    steps, tokens = [], {}
     waiting = "The customer is typing the payment. A person needs a few seconds for that." if kind == "normal" else ""
     for title, events in parts:
-        for step in live_attack.play(events, customers, honest=not title.startswith("Attack")):
+        for step in live_attack.play(events, customers, honest=not title.startswith("Attack"), tokens=tokens):
             steps.append(step)
             screen.html(log(kind, steps, running=True, note=waiting if len(steps) == 1 else ""))
     case, note = find_case(parts[-1][1]), ""
@@ -91,7 +93,7 @@ def run(kind: str, guard: dict, screen):
             time.sleep(1)
             case = find_case(parts[-1][1]) or case
         if case["shut_at"]:  # and what if the visitor simply comes back?
-            steps += live_attack.play(parts[-1][1][:1], customers)
+            steps += live_attack.play(parts[-1][1][:1], customers, tokens=tokens)
             note = f"Try {len(steps)}: the visitor came back after BankGuard shut them out."
     st.session_state.demo = {"kind": kind, "steps": steps, "case": case, "night": guard["closed"], "note": note}
 

@@ -31,7 +31,7 @@ def grouped_bars(ax, table: pd.DataFrame, colors: dict):
         x = [g + (i - (len(table.columns) - 1) / 2) * width for g in range(len(table))]
         ax.bar(x, table[name], width * 0.92, color=colors[name], label=name)
         for xi, v in zip(x, table[name]):
-            ax.text(xi, v + 0.015, f"{100 * v:.0f}", ha="center", va="bottom", fontsize=7.5, color=INK)
+            ax.text(xi, v + 0.015, f"{int(100 * v + 0.5)}", ha="center", va="bottom", fontsize=7, color=INK)
     ax.set_xticks(range(len(table)), table.index)
     ax.set_ylim(0, 1.12)
     ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
@@ -56,14 +56,18 @@ def f1_per_fold():
 
 def recall_by_attack():
     seen = pd.read_csv(RESULTS / "recall_by_attack.csv", index_col=0)
-    unseen = pd.read_csv(RESULTS / "unseen_variant.csv", index_col=0)["recall"]
+    unseen = pd.read_csv(RESULTS / "unseen_variant.csv").pivot(index="variant", columns="detector", values="recall")
     kinds = {"brute_force": "Brute\nforce", "credential_stuffing": "Credential\nstuffing",
-             "impossible_travel": "Impossible\ntravel", "fraudulent_transfer": "Fraudulent\ntransfer"}
+             "impossible_travel": "Impossible\ntravel", "fraudulent_transfer": "Fraudulent\ntransfer",
+             "session_hijacking": "Stolen\nlogin"}
+    new = {"low_and_slow_stuffing": "Slow\nstuffing", "rotating_address_stuffing": "Rotating\naddresses",
+           "split_transfers": "Split\ntransfers"}
     table = seen.loc[list(COLORS), list(kinds)].rename(columns=kinds).T
-    table.loc["Held-out\nlow-and-slow"] = unseen[list(COLORS)]
-    fig, ax = plt.subplots(figsize=(7.2, 3.1))
+    table = pd.concat([table, unseen.loc[list(new), list(COLORS)].rename(index=new)])
+    fig, ax = plt.subplots(figsize=(8.6, 3.1))
     grouped_bars(ax, table, COLORS)
-    ax.axvline(3.5, color=MUTED, linewidth=0.8, linestyle=(0, (3, 3)))
+    ax.axvline(len(kinds) - 0.5, color=MUTED, linewidth=0.8, linestyle=(0, (3, 3)))
+    ax.text(len(kinds) - 0.45, 1.06, "never seen in training", fontsize=8, color=MUTED)
     ax.set_ylabel("Attack sessions detected")
     fig.savefig(RESULTS / "fig2_recall_by_attack.png")
 

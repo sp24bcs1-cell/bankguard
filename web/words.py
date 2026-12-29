@@ -17,11 +17,13 @@ ALONE = "BankGuard"  # stands where the analyst's name would be, when nobody ans
 
 RULES = {  # what each rule is called on the pages
     "brute_force": "Password guessing", "credential_stuffing": "Leaked password list",
-    "impossible_travel": "Impossible travel", "abnormal_transfer": "Unusual payment"}
+    "impossible_travel": "Impossible travel", "session_hijacking": "Stolen login",
+    "abnormal_transfer": "Unusual payment"}
 
 ATTACKS = {  # what each attack of the simulator is called on the pages
     "brute_force": "Password guessing", "credential_stuffing": "Leaked password list",
-    "impossible_travel": "Login from abroad", "fraudulent_transfer": "Stealing money"}
+    "impossible_travel": "Login from abroad", "fraudulent_transfer": "Stealing money",
+    "session_hijacking": "Stolen login"}
 
 RESULTS = {"open": ("Needs a decision", "red"), "confirmed": ("Attack confirmed", ""),
            "false_alarm": ("False alarm", "")}
@@ -97,6 +99,9 @@ def clues(a: dict) -> list[str]:
         out.append(f"{wrong_passwords(a)} of {f['login_attempts']:.0f} logins had a wrong password.")
     if many(a):  # the other sentences are about one customer
         return out + ["All of them came from one address. An honest customer has one account.", f"The visit came {place(a)}."]
+    if f.get("login_moved", 0) == 2:  # cases from before this measurement existed do not have it
+        out.append("Nobody ever signed in on this device or from this address. The open login of the customer was "
+                   "probably copied.")
     if f["new_device"]:
         out.append("The device was never used by this customer before.")
     if f["new_country"]:
@@ -154,10 +159,13 @@ def next_steps(a: dict) -> list[str]:
                 "Check below where the visitor came from.",
                 "Choose \u201cYes, an attack\u201d to close this case." if a.get("shut_at") else
                 "Choose \u201cYes, an attack\u201d. BankGuard then blocks the address for 24 hours."]
-    question = "Did you just log in" + (f" {place(a)}" if a["features"]["new_country"] else "")
+    where = f" {place(a)}" if a["features"]["new_country"] else ""
+    question = "Did you just log in" + where
     if a["transfers"]:
         payees = " and ".join(sorted({name(t["payee"]) for t in a["transfers"]}))
-        question += f" and ask to send {rupees(sum(t['amount_paisa'] for t in a['transfers']))} to {payees}"
+        ask = f"ask to send {rupees(sum(t['amount_paisa'] for t in a['transfers']))} to {payees}"
+        # A copied login brings no login of its own, so asking the customer about one would only confuse.
+        question = f"{question} and {ask}" if a["features"]["login_attempts"] else f"Did you just {ask}{where}"
     elif wrong_passwords(a):
         question = "Did you just type your password wrong several times"
     return [f"Call {name(a['username'])} on the phone number the bank already has. Never use a number from a message.",

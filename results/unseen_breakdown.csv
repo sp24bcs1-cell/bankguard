@@ -1,15 +1,17 @@
 detector,target,sessions,recall
-Rules only,existing customers,161,0.0
-Rules only,made-up usernames,122,0.0
-ML only,existing customers,161,0.9751552795031055
-ML only,made-up usernames,122,0.0
-Hybrid,existing customers,161,0.9751552795031055
-Hybrid,made-up usernames,122,0.0
-Random Forest alone,existing customers,161,0.7639751552795031
-Random Forest alone,made-up usernames,122,0.0
-Isolation Forest alone,existing customers,161,0.5217391304347826
-Isolation Forest alone,made-up usernames,122,0.0
-Leaky RF (behaviour + identifiers),existing customers,161,0.9440993788819876
-Leaky RF (behaviour + identifiers),made-up usernames,122,0.0
-Identifiers-only RF,existing customers,161,0.42857142857142855
-Identifiers-only RF,made-up usernames,122,0.7459016393442623
+Rules only,existing customers,310,0.0
+Rules only,made-up usernames,217,0.0
+ML only,existing customers,310,0.8838709677419355
+ML only,made-up usernames,217,0.0
+Hybrid,existing customers,310,0.8838709677419355
+Hybrid,made-up usernames,217,0.0
+Random Forest alone,existing customers,310,0.8838709677419355
+Random Forest alone,made-up usernames,217,0.0
+Gradient Boosting alone,existing customers,310,0.8451612903225807
+Gradient Boosting alone,made-up usernames,217,0.0
+Isolation Forest alone,existing customers,310,0.01935483870967742
+Isolation Forest alone,made-up usernames,217,0.0
+Leaky RF (behaviour + identifiers),existing customers,310,0.9129032258064517
+Leaky RF (behaviour + identifiers),made-up usernames,217,0.0
+Identifiers-only RF,existing customers,310,0.47096774193548385
+Identifiers-only RF,made-up usernames,217,0.783410138248848
