@@ -95,7 +95,7 @@ def case(a: dict):
         st.html(f"""<div style="margin-top:.4rem"><b>Risk {a['risk']:.0f} out of 100</b>
             <div class="scale"><i style="left: {a['risk']:.0f}%"></i></div>
             <div class="marks"><span>let through</span><span style="left: {MEDIUM}%">ask for a code</span>
-            <span style="left: {HIGH}%">hold the money</span><span style="right: 0">shut out</span></div></div>""")
+            <span style="left: {HIGH}%">on hold</span><span style="right: 0">shut out</span></div></div>""")
     with st.container(border=True, key="card_decision"):
         if a["status"] == "open":
             st.subheader("What to do now", anchor=False)

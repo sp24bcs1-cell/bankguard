@@ -115,9 +115,13 @@ def main(n: int = 40, seed: int = 5, fresh: bool = False):
                                         .where(models.Transfer.status == "completed")):
             paid[sender][payee] += 1
         db.commit()
+    # The phone each customer used last, because some bought a new one during the month.
+    logins = [e for visit in normal for e in visit if e.event_type == "login_confirmed"]
+    last_device = {e.username: e.device for e in sorted(logins, key=lambda e: e.timestamp)}
     CREDENTIALS.parent.mkdir(exist_ok=True)
     CREDENTIALS.write_text(json.dumps({c.username: {
-        "password": passwords[c.username], "country": c.country, "device": c.devices[0], "home_ip": c.home_ip,
+        "password": passwords[c.username], "country": c.country, "home_ip": c.home_ip,
+        "device": last_device.get(c.username, c.devices[0]),
         "usual_amount": c.usual_amount, "past_payments": paid[c.username].total(),
         "payees": [name for name, _ in paid[c.username].most_common()] or c.payees} for c in customers}, indent=1))
     print(f"Done. Passwords of the demo customers are in {CREDENTIALS} (never commit this file).")

@@ -22,6 +22,18 @@ def test_history_is_scored_and_decided(history):
         assert "frozen" not in db.scalars(select(models.Transfer.status)).all()
 
 
+def test_the_customers_own_phone_is_really_known(history):
+    """"Stealing money" happens on the customer's own phone, so the bank must have seen that phone before."""
+    seed_demo.main(fresh=True)  # all 40 customers, the same ones as in the real demo
+    with SessionLocal() as db:
+        for name, c in live_attack.load_customers().items():
+            if c.past_payments >= live_attack.REGULAR:
+                used = db.scalars(select(models.Event.device).where(
+                    models.Event.username == name, models.Event.event_type == "login_confirmed")
+                    .order_by(models.Event.timestamp.desc()).limit(20)).all()
+                assert c.devices[0] in used
+
+
 def test_fresh_start_keeps_the_analysts(history):
     with pytest.raises(SystemExit):
         seed_demo.main(n=20)  # never overwrites by accident
