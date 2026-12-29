@@ -5,6 +5,8 @@ powershell -NoProfile -Command "$folder = (Get-Location).Path; $link = (New-Obje
 if errorlevel 1 (
   echo The icon could not be made. You can still double-click BankGuard.bat in the project folder.
 ) else (
+  rem Windows remembers old icons. This makes it look at the file again.
+  ie4uinit.exe -show >nul 2>&1
   echo Done. There is now a BankGuard icon on your desktop. Double-click it to start everything.
 )
 pause

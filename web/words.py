@@ -10,9 +10,10 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-COUNTRIES = {"PK": "Pakistan", "AE": "the United Arab Emirates", "SA": "Saudi Arabia", "GB": "the United Kingdom",
-             "US": "the United States", "TR": "Turkey", "QA": "Qatar", "CN": "China", "RU": "Russia",
-             "NG": "Nigeria", "BR": "Brazil", "VN": "Vietnam", "NL": "the Netherlands", "DE": "Germany"}
+from detection.geo import country_name
+
+WITH_THE = {"AE", "GB", "US", "NL", "PH", "CZ", "DO", "MV", "BS", "GM"}  # "from the Netherlands"
+ALONE = "BankGuard"  # stands where the analyst's name would be, when nobody answered (app/guard.py)
 
 RULES = {  # what each rule is called on the pages
     "brute_force": "Password guessing", "credential_stuffing": "Leaked password list",
@@ -39,13 +40,14 @@ def zone() -> ZoneInfo:
     return ZoneInfo(st.context.timezone or "UTC")  # of the analyst's browser
 
 
-def local_time(a: dict) -> str:
-    t = datetime.fromisoformat(a["created_at"]).replace(tzinfo=timezone.utc).astimezone(zone())  # stored in UTC
+def local_time(a: dict, field: str = "created_at") -> str:
+    t = datetime.fromisoformat(a[field]).replace(tzinfo=timezone.utc).astimezone(zone())  # stored in UTC
     return f"Today {t:%H:%M}" if t.date() == datetime.now(zone()).date() else f"{t:%d %b, %H:%M}"
 
 
 def place(a: dict) -> str:
-    return "from " + (COUNTRIES.get(a["country"]) or f"country {a['country']}") if a["country"] else "from an unknown country"
+    code = a["country"]
+    return f"from {'the ' if code in WITH_THE else ''}{country_name(code)}" if code else "from an unknown country"
 
 
 def many(a: dict) -> bool:
@@ -121,9 +123,26 @@ def actions(a: dict) -> list[str]:
     out = [s.format(rupees(money(a, status))) for status, s in sentences.items() if money(a, status)]
     if not a["transfers"]:
         out.append("No payment was asked for during this visit.")
-    if a["status"] == "open":
+    out += shut_out(a)
+    if a["status"] == "open" and not a.get("shut_at"):
         out.append("If this visitor logs in again, the right password is not enough. A code from the customer's phone "
                    "is needed too.")
+    return out
+
+
+def shut_out(a: dict) -> list[str]:
+    """What happened when the visitor was thrown out, by BankGuard alone or after an analyst's decision."""
+    if not a.get("shut_at"):
+        return []
+    when, steps = local_time(a, "shut_at"), a["shut_steps"]
+    out = [f"{when}: nobody answered in time, so BankGuard shut the visitor out by itself." if a["shut_by"] == ALONE else
+           f"{when}: shut the visitor out, because {name(a['shut_by'])} confirmed the attack."]
+    if paused := [name(u) for u in steps.get("paused", [])]:
+        out.append(f"Ended all logins of {' and '.join(paused[:3])}, paused the payments, and sent a message to the customer.")
+    if steps.get("blocked"):
+        out.append("Blocked the visitor's address for 24 hours.")
+    elif steps.get("own_address"):
+        out.append("Did not block the address, because it is the customer's own connection.")
     return out
 
 
@@ -131,8 +150,10 @@ def next_steps(a: dict) -> list[str]:
     """What the analyst should do now."""
     if many(a):
         return ["There is no single customer to call. The visitor is trying a list of names and passwords.",
-                "Ask the IT team to block the address shown under Technical details.",
-                "Choose \u201cYes, an attack\u201d below to close this alert."]
+                "The address is already blocked. Check below where it came from." if a.get("shut_at") else
+                "Check below where the visitor came from.",
+                "Choose \u201cYes, an attack\u201d to close this case." if a.get("shut_at") else
+                "Choose \u201cYes, an attack\u201d. BankGuard then blocks the address for 24 hours."]
     question = "Did you just log in" + (f" {place(a)}" if a["features"]["new_country"] else "")
     if a["transfers"]:
         payees = " and ".join(sorted({name(t["payee"]) for t in a["transfers"]}))

@@ -13,7 +13,8 @@ from web import live_demo, words
 from web.alerts import MEASUREMENTS
 
 EVIL = "![x](http://attacker.example/pixel.png)"  # Markdown that would load an image
-STATS = {"hours": [{"hour": "2026-12-28T10:00", "total": 9, "suspicious": 2}], "served": 200, "extra_check": 3,
+GUARD = {"closed": False, "wait_minutes": 5, "on_duty": ["carol"], "waits": True, "paused": [], "blocked": []}
+STATS = {"guard": GUARD, "acted_alone": 0, "hours": [{"hour": "2026-12-28T10:00", "total": 9, "suspicious": 2}], "served": 200, "extra_check": 3,
          "confirmed": 4, "false_alarms": 1, "open": 1, "stopped_paisa": 6_000_000, "held_paisa": 5_000_000}
 FROZEN = {"id": 7, "payee": "bob", "amount_paisa": 5_000_000, "status": "frozen"}
 
@@ -22,7 +23,16 @@ def alert(**changes):
     features = dict.fromkeys(BEHAVIOURAL, 0) | {"login_attempts": 3, "failed_share": 1.0, "accounts_tried": 1}
     return {"id": 1, "created_at": "2026-12-28T10:00:00", "username": "alice", "ip": "203.0.113.5", "country": "PK",
             "risk": 91.0, "ml_score": 0.8, "rules": ["brute_force"], "features": features, "status": "open",
-            "decided_by": "", "report": "", "report_source": "", "transfers": []} | changes
+            "decided_by": "", "report": "", "report_source": "", "transfers": [], "device": "phone", "shut_at": None,
+            "shut_by": "", "shut_steps": {}} | changes
+
+
+def origin(**changes):
+    return {"address": "203.0.113.5", "device": "phone", "own_address": False, "first_seen": "2026-12-28T09:59:00",
+            "last_seen": "2026-12-28T10:00:00", "tries": 3, "accounts": ["alice"], "unknown_names": 0, "ports": [50123],
+            "same_address": [4], "same_device": [], "receivers": [],
+            "network": {"kind": "Rented server", "owner": "Example Hosting", "asn": 64499, "country": "RU", "note": "",
+                        "made_up": True}} | changes
 
 
 def show(module: str):
@@ -36,11 +46,12 @@ def page(monkeypatch):
     """page("alerts", [alert()]) opens one page as a signed-in analyst. sent holds every request."""
     sent = []
 
-    def start(module, alerts=(), status=200):
+    def start(module, alerts=(), status=200, guard=GUARD, trail=None):
         def answer(method, url, **kwargs):
             path = url.split("8000")[1]
             sent.append((method, path, kwargs.get("json")))
-            body = {"/alerts": list(alerts), "/stats": STATS, "/session/extend": {"access_token": "new"}}
+            body = {"/alerts": list(alerts), "/stats": STATS | {"guard": guard}, "/guard": guard,
+                    "/alerts/1/origin": trail or origin(), "/session/extend": {"access_token": "new"}}
             return SimpleNamespace(status_code=status, json=lambda: body.get(path, {}))
         monkeypatch.setattr(requests, "request", answer)
         app = AppTest.from_file("../dashboard.py", default_timeout=30) if module == "dashboard" else \
@@ -61,7 +72,7 @@ def html_on(app) -> str:
     return "\n".join(e.proto.body for e in app.get("html"))
 
 
-@pytest.mark.parametrize("module", ["overview", "alerts", "live_demo", "how_it_works", "results"])
+@pytest.mark.parametrize("module", ["overview", "alerts", "origins", "protection", "live_demo", "how_it_works", "results"])
 def test_every_page_opens(page, module):
     assert not page(module, [alert()]).exception
 
@@ -101,6 +112,72 @@ def test_each_button_sends_its_own_decision(page, button, choice):
 def test_highest_risk_comes_first(page):
     app = page("alerts", [alert(id=2, risk=71.0), alert(id=1, risk=95.0)])
     assert app.session_state["chosen"] == 1
+
+
+SHUT = {"shut_at": "2026-12-28T10:05:00", "shut_by": "BankGuard",
+        "shut_steps": {"paused": ["alice"], "blocked": "203.0.113.5", "own_address": False}}
+
+
+def test_a_case_says_when_bankguard_acted_alone(page):
+    text = html_on(page("alerts", [alert(**SHUT)]))
+    assert "nobody answered in time, so BankGuard shut the visitor out by itself" in text
+    assert "Ended all logins of alice" in text and "Blocked the visitor" in text and "address for 24 hours" in text
+    assert "because carol confirmed the attack" in html_on(page("alerts", [alert(**SHUT | {"shut_by": "carol"})]))
+
+
+def test_a_case_shows_where_it_came_from(page):
+    receiver = {"username": "bob", "asked_paisa": 5_000_000, "got_paisa": 0, "other_cases": [3], "account_opened": None}
+    app = page("alerts", [alert()], trail=origin(receivers=[receiver]))
+    text = html_on(app) + markdown_on(app)
+    assert "Russia" in text and "Example Hosting (rented server)" in text and "case 4" in text
+    assert "Rs 50,000 asked for, Rs 0 received. Also a receiver in case 3." in text and "1799" in text
+    evil = page("alerts", [alert()], trail=origin(device=EVIL, receivers=[receiver | {"username": EVIL}]))
+    assert "attacker.example" not in markdown_on(evil) and "<img" not in html_on(evil)
+
+
+def test_the_evidence_button_remembers_the_login(monkeypatch):
+    """Streamlit fetches the file outside the page, where the login cannot be read any more."""
+    import streamlit as st
+    from web import bank
+    asked = []
+    monkeypatch.setattr(st, "session_state", SimpleNamespace(token="fake"))
+    monkeypatch.setattr(requests, "get", lambda url, headers, timeout: asked.append(headers) or SimpleNamespace(
+        content=b"zip", raise_for_status=lambda: None))
+    fetch = bank.download("/alerts/1/evidence")
+    monkeypatch.setattr(st, "session_state", None)
+    assert fetch() == b"zip" and asked == [{"Authorization": "Bearer fake"}]
+
+
+def test_protection_page_changes_the_settings_and_can_undo(page):
+    guard = GUARD | {"paused": [{"username": "alice", "alert_id": 1}],
+                     "blocked": [{"id": 9, "ip": "203.0.113.5", "alert_id": 1, "until": "2026-12-29T10:00:00"}]}
+    app = page("protection", guard=guard)
+    app.toggle(key="closed").set_value(True).run()
+    assert ("PUT", "/guard", {"closed": True, "wait_minutes": 5}) in page.sent
+    for path in ("/accounts/alice/resume", "/blocked/9/remove"):
+        app.button(key=path).click().run()
+        assert ("POST", path, None) in page.sent
+
+
+@pytest.mark.parametrize("guard, words_on_page", [
+    (GUARD, "1 person is watching"), (GUARD | {"on_duty": [], "waits": False}, "Nobody on duty"),
+    (GUARD | {"closed": True, "waits": False}, "Bank closed")])
+def test_overview_says_who_is_watching(page, guard, words_on_page):
+    assert words_on_page in html_on(page("overview", guard=guard))
+
+
+@pytest.mark.parametrize("address, answer", [("8.8.8.8", "Google"), ("10.0.0.1", "private or reserved"), ("<b>", "not an internet address")])
+def test_who_runs_a_network(page, address, answer):
+    app = page("origins")
+    app.text_input[0].set_value(address)
+    app.button[0].click().run()
+    assert not app.exception and answer in html_on(app) and "<b>" not in html_on(app).split("card")[-1]
+
+
+@pytest.mark.parametrize("code, says", [(401, "Logged out by the bank"), (403, "Address is blocked"), (423, "Payments are paused")])
+def test_live_demo_explains_refused_payments(code, says):
+    order = live_demo.live_attack.attacks.Ev(None, "transfer_requested", "alice", "1.2.3.4", "phone", "PK", 100, "bob")
+    assert live_demo.say(live_demo.live_attack.Step(order, code, "some text"))[1] == says
 
 
 def test_expired_login_goes_back_to_sign_in(page):

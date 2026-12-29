@@ -8,11 +8,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from . import models, schemas, security
-from .database import Base, SessionLocal, engine
+from .database import SessionLocal, prepare_tables
 
 
 def main():
-    Base.metadata.create_all(bind=engine)
+    prepare_tables()
     try:
         data = schemas.StaffIn(username=input("Analyst username: "), password=getpass(
             "Password, at least 15 characters with letters and numbers (hidden while you type): "))

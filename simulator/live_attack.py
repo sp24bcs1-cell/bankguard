@@ -41,7 +41,8 @@ def load_customers() -> dict:
 
 
 def call(path, body, e, token=None):
-    headers = {"x-client-ip": e.ip, "x-device": e.device, "x-country": e.country}
+    headers = {"x-client-ip": e.ip, "x-device": e.device, "x-country": e.country,
+               "x-client-port": str(np.random.default_rng().integers(1024, 65536))}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     r = requests.post(API + path, json=body, headers=headers, timeout=30)
@@ -111,14 +112,15 @@ def is_loud(kind: str, events, customer) -> bool:
     return True
 
 
-def prepare_loud(kind: str, rng, customers: dict) -> list[tuple[str, list]]:
-    regulars = [c for c in customers.values() if c.past_payments >= REGULAR]
+def prepare_loud(kind: str, rng, customers: dict, paused=(), blocked=()) -> list[tuple[str, list]]:
+    """A version that is easy to follow, with a customer and an address that are not shut out already."""
+    regulars = [c for c in customers.values() if c.past_payments >= REGULAR and c.username not in paused]
     if not regulars:
         raise LookupError("The demo history is missing or too old. Make a fresh one first.")
     while True:
         victim = regulars[int(rng.integers(len(regulars)))]
         parts = prepare(kind, rng, customers, victim)
-        if is_loud(kind, parts[-1][1], victim):
+        if is_loud(kind, parts[-1][1], victim) and not {e.ip for _, events in parts for e in events} & set(blocked):
             return parts
 
 

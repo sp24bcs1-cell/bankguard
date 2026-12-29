@@ -1,29 +1,33 @@
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from detection.engine import SCORED
 from detection.risk import MEDIUM
-from . import models, otp, report, schemas, security
-from .database import Base, SessionLocal, engine, get_db
+from . import config, evidence, guard, models, origin, otp, report, schemas, security
+from .database import SessionLocal, get_db, prepare_tables
 from .monitor import client_info, monitor
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    prepare_tables()
     with SessionLocal() as db:
         monitor.start(db)
     if monitor.detector is None:
         print("No trained model found: running on rules only. Train one with: python -m ml.train")
+    watch = guard.Watch()
+    if config.GUARD:
+        watch.start()
     yield
+    watch.stopping.set()
 
 
 app = FastAPI(title="BankGuard Mock Bank", lifespan=lifespan)
@@ -43,11 +47,18 @@ def limit(limiter: security.RateLimiter, key: str):
         raise HTTPException(429, "Too many requests. Please try again later.", headers={"Retry-After": str(wait)})
 
 
+def refuse_blocked(db: Session, request: Request, event_type: str, username: str):
+    """An address that BankGuard or an analyst blocked gets no further, and the try is written down."""
+    if guard.is_blocked(db, client_info(request)[0]):
+        monitor.record(db, event_type, username, request)
+        raise HTTPException(403, "This connection is blocked. Please call the bank.")
+
+
 # --- who is calling? ----------------------------------------------------------------------
 def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
     claims = security.read_token(creds.credentials)
     user = db.scalar(select(models.User).where(models.User.username == claims["sub"])) if claims else None
-    if not user:
+    if not user or (user.signed_out_at and claims["start"] <= user.signed_out_at.replace(tzinfo=timezone.utc).timestamp()):
         raise HTTPException(401, "Invalid or expired token")
     return user
 
@@ -62,6 +73,7 @@ def current_analyst(user: models.User = Depends(current_user)):
 @app.post("/register", status_code=201)
 def register(data: schemas.RegisterIn, request: Request, db: Session = Depends(get_db)):
     limit(security.register_per_ip, client_info(request)[0])
+    refuse_blocked(db, request, "register_refused", data.username)
     if db.scalar(select(models.User).where(models.User.username == data.username)):
         raise HTTPException(409, "Username already taken")
     db.add(models.User(username=data.username, password_hash=security.hash_password(data.password)))
@@ -93,6 +105,7 @@ def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)
     ip = client_info(request)[0]
     limit(security.login_per_ip, ip)
     limit(security.login_per_account, f"{ip}|{data.username}")
+    refuse_blocked(db, request, "login_refused", data.username)
 
     user = db.scalar(select(models.User).where(models.User.username == data.username))
     is_staff = user is not None and user.role == "analyst"
@@ -107,7 +120,7 @@ def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)
     # A risky login is never simply blocked: that would let an attacker lock out real customers.
     # The person has to prove who they are with a one-time code instead. Staff always need one (PCI
     # DSS 8.4), because an analyst can release frozen money.
-    if is_staff or result.band != "low":
+    if is_staff or result.band != "low" or user.paused_by:
         return JSONResponse(status_code=202, content={
             "otp_required": True, "challenge_id": otp.create(db, user.username, "login")})
     monitor.record(db, "login_confirmed", user.username, request)
@@ -120,15 +133,33 @@ def login_otp(data: schemas.OtpIn, request: Request, db: Session = Depends(get_d
     if not challenge:
         raise HTTPException(401, "Invalid or expired code")
     monitor.record(db, "login_confirmed", challenge.username, request)
+    seen(db, db.scalar(select(models.User).where(models.User.username == challenge.username)))
     return {"access_token": security.create_token(challenge.username), "token_type": "bearer"}  # nosec B105 (a token type, not a password)
 
 
+def seen(db: Session, user: models.User):
+    """An analyst just did something, so somebody is on duty (see app/guard.py)."""
+    if user.role == "analyst":
+        user.last_seen = models.utcnow()
+        db.commit()
+
+
 @app.post("/session/extend")
-def extend_session(creds: HTTPAuthorizationCredentials = Depends(bearer), _: models.User = Depends(current_user)):
+def extend_session(creds: HTTPAuthorizationCredentials = Depends(bearer), user: models.User = Depends(current_user),
+                   db: Session = Depends(get_db)):
     token = security.extend_token(creds.credentials)
     if not token:
         raise HTTPException(401, "Please log in again")
+    seen(db, user)
     return {"access_token": token}
+
+
+@app.post("/logout")
+def logout(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """End every login of this person. Without this, a copied token would work until it expires."""
+    user.signed_out_at, user.last_seen = models.utcnow(), None
+    db.commit()
+    return {"message": "Signed out"}
 
 
 @app.get("/me")
@@ -168,6 +199,10 @@ def claim(db: Session, transfer_id: int, old_status: str) -> bool:
 def create_transfer(data: schemas.TransferIn, request: Request,
                     user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     limit(security.transfer_per_user, user.username)
+    refuse_blocked(db, request, "transfer_refused", user.username)
+    if user.paused_by:
+        monitor.record(db, "transfer_refused", user.username, request, data.amount_paisa, data.payee)
+        raise HTTPException(423, "Payments are paused for your safety. Please call the bank.")
     if data.payee == user.username:
         raise HTTPException(400, "You cannot pay yourself")
     if not db.scalar(select(models.User).where(models.User.username == data.payee,
@@ -206,7 +241,7 @@ def transfer_otp(data: schemas.OtpIn, request: Request,
     challenge = otp.check(db, data.challenge_id, data.code, "transfer")
     if not challenge or challenge.username != user.username:
         raise HTTPException(401, "Invalid or expired code")
-    if not claim(db, challenge.transfer_id, "otp_required"):
+    if user.paused_by or not claim(db, challenge.transfer_id, "otp_required"):
         raise HTTPException(409, "This transfer was already handled")
     return finish(db, db.get(models.Transfer, challenge.transfer_id), request)
 
@@ -259,6 +294,8 @@ def stats(_: models.User = Depends(current_analyst), db: Session = Depends(get_d
         "served": served, "extra_check": checked,
         "confirmed": decided.get("confirmed", 0), "false_alarms": decided.get("false_alarm", 0),
         "open": db.scalar(select(func.count()).where(alert.status == "open")),
+        "acted_alone": db.scalar(select(func.count()).where(alert.shut_by == guard.MYSELF, alert.created_at >= since)),
+        "guard": guard.overview(db),
         "stopped_paisa": db.scalar(select(money("rejected")).where(transfer.created_at >= since)),
         "held_paisa": db.scalar(select(money("frozen")))}
 
@@ -274,7 +311,9 @@ def make_report(alert_id: int, _: models.User = Depends(current_analyst), db: Se
 @app.post("/alerts/{alert_id}/decision")
 def decide(alert_id: int, data: schemas.DecisionIn, request: Request,
            analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
-    """The human decision. False alarm releases a frozen transfer, a confirmed attack rejects it."""
+    """The human decision. False alarm releases a frozen transfer and gives the account back. A confirmed
+    attack rejects the transfer and shuts the attacker out, if BankGuard has not done that already."""
+    seen(db, analyst)
     alert = get_alert(db, alert_id)
     real = data.decision == "confirm_attack"
     done = db.execute(update(models.Alert).where(models.Alert.id == alert_id, models.Alert.status == "open")
@@ -282,6 +321,11 @@ def decide(alert_id: int, data: schemas.DecisionIn, request: Request,
     db.commit()
     if done.rowcount == 0:
         raise HTTPException(409, "This alert was already decided")
+    if real:
+        guard.shut_out(db, alert_id, analyst.username)
+    else:
+        with guard.lock:  # wait if BankGuard is acting on this case at this very moment
+            guard.undo(db, alert)
     outcome = []
     for t in session_transfers(db, alert):  # one attack can freeze several transfers
         if not claim(db, t.id, "frozen"):
@@ -294,3 +338,59 @@ def decide(alert_id: int, data: schemas.DecisionIn, request: Request,
         outcome.append({"transfer_id": t.id, "status": t.status})
     monitor.record(db, f"analyst_{alert.status}", alert.username, request)
     return {"alert_id": alert_id, "status": alert.status, "transfers": outcome}
+
+
+@app.get("/alerts/{alert_id}/origin")
+def where_from(alert_id: int, _: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    return origin.trace(db, get_alert(db, alert_id))
+
+
+@app.get("/alerts/{alert_id}/evidence")
+def get_evidence(alert_id: int, request: Request, analyst: models.User = Depends(current_analyst),
+                 db: Session = Depends(get_db)):
+    """A ZIP for the authorities. It holds names and addresses, so every download is written down."""
+    alert = get_alert(db, alert_id)
+    seen(db, analyst)
+    content = evidence.pack(db, alert, session_transfers(db, alert), analyst.username)
+    monitor.record(db, "evidence_exported", analyst.username, request)
+    return Response(content, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="bankguard-case-{alert_id}.zip"'})
+
+
+# --- protection when nobody is there ------------------------------------------------------
+@app.get("/guard")
+def guard_state(_: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    return guard.overview(db)
+
+
+@app.put("/guard")
+def change_guard(data: schemas.GuardIn, request: Request, analyst: models.User = Depends(current_analyst),
+                 db: Session = Depends(get_db)):
+    row = guard.settings(db)
+    row.closed, row.wait_minutes = data.closed, data.wait_minutes
+    seen(db, analyst)
+    monitor.record(db, "guard_closed" if data.closed else "guard_open", analyst.username, request)
+    return guard.overview(db)
+
+
+@app.post("/accounts/{username}/resume")
+def resume_account(username: str, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    """After the customer proved who they are and chose a new password."""
+    user = db.scalar(select(models.User).where(models.User.username == username, models.User.paused_by.is_not(None)))
+    if not user:
+        raise HTTPException(404, "This account is not paused")
+    seen(db, analyst)
+    guard.give_back(db, user)
+    db.commit()
+    return guard.overview(db)
+
+
+@app.post("/blocked/{block_id}/remove")
+def unblock(block_id: int, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    block = db.get(models.BlockedAddress, block_id)
+    if not block:
+        raise HTTPException(404, "This address is not blocked")
+    seen(db, analyst)
+    db.execute(delete(models.BlockedAddress).where(models.BlockedAddress.ip == block.ip))
+    db.commit()
+    return guard.overview(db)

@@ -8,6 +8,10 @@
 | Credential stuffing (T1110.004) | leaked list, many accounts | rate limit per IP, rule, ML |
 | Stolen password (T1078) | login from another continent | impossible-travel rule, ML, one-time code |
 | Theft (T1657) | large transfer to a new payee | rule, ML, freeze until an analyst decides |
+| Attack while nobody is on duty | theft at 3 in the morning | money is frozen at once, critical cases shut the visitor out by themselves |
+| Tricking the automatic protection | wrong passwords typed for a victim, to get them shut out | only accounts that were really entered are paused, a customer's own address is not blocked, everything can be undone |
+| Copied login token | attacker uses it after the analyst signed out | signing out ends every login of that person |
+| Dangerous evidence file | a username that starts with `=` runs as a formula in Excel | such cells are marked as text |
 | Database theft | someone copies `bankguard.db` | bcrypt passwords, keyed hashes for one-time codes |
 | Forged login token | edited JWT, `alg: none` | fixed algorithm, signature and expiry checked |
 | Customer acts as analyst | `GET /alerts` with a customer login | role check on the server |
@@ -23,19 +27,19 @@ and a dishonest analyst. `/register` still tells an attacker whether a username 
 
 ## Results
 
-Run on 28 December 2026 in a Linux sandbox with Python 3.13. Run them again on your own computer and
+Run on 29 December 2026 in a Linux sandbox with Python 3.13. Run them again on your own computer and
 use your own output in the paper.
 
 | Check | Command | Result |
 |---|---|---|
-| Automated tests | `python -m pytest -q` | 105 passed |
-| Static analysis | `bandit -q -r app detection simulator ml web dashboard.py launcher.py` | no open findings, 9 false alarms marked in the code |
+| Automated tests | `python -m pytest -q` | 142 passed |
+| Static analysis | `bandit -q -r app detection simulator ml web tools dashboard.py launcher.py` | no open findings, 10 false alarms marked in the code |
 | Known vulnerabilities | `pip-audit -l` | 1 finding, see below |
 | Live attacks | `python -m simulator.security_check` | 8 of 8 passed |
 
 The live check covers SQL injection, requests without a login, a customer opening analyst pages,
 forged tokens, brute force (10 guesses checked, then 429), response time for existing and unknown
-usernames (297 ms and 301 ms), passwords in error messages and negative amounts.
+usernames (251 ms and 253 ms), passwords in error messages and negative amounts.
 
 **pip-audit finding:** Pillow 13.0.0, CVE-2026-137940. A crafted image plus one specific ImageMath
 calculation can crash the program. No fixed version was listed on that date. Pillow comes in through
@@ -49,6 +53,10 @@ The facts now say whether money has moved. The AI can still be wrong, so an anal
 **Found while testing the dashboard (28 December 2026):** an attacker could try the username
 `![x](http://their-server/x.png)`. The dashboard showed it as an image, so the analyst's browser
 contacted the attacker's server. Such text is now shown as plain text, and a test checks it.
+
+**Found while testing the automatic protection (29 December 2026):** an address counted as the customer's
+own after a single login. A thief who got in once, weeks ago, would never have been blocked. Now it takes
+logins on three different days.
 
 **Found while building:** Streamlit listens on every network card by default, so anyone on the same
 Wi-Fi could have opened the dashboard. `.streamlit/config.toml` now limits it to this computer.

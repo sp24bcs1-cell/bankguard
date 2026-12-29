@@ -17,7 +17,7 @@ import numpy as np
 from sqlalchemy import delete, select
 
 from app import models, security
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, prepare_tables
 from app.monitor import Monitor
 from detection import ml
 from . import attacks
@@ -51,6 +51,7 @@ def replay(db, normal: list[list], bad: list[list]):
     stories = [(events, False) for events in normal] + [(events, True) for events in bad]
     timeline = sorted(((e, i) for i, (events, _) in enumerate(stories) for e in events),
                       key=lambda pair: pair[0].timestamp)
+    ports = np.random.default_rng(0)
     stopped = set()  # (story, username) that was asked for a code and could not give it
     attack_sessions = set()
     for n, (e, i) in enumerate(timeline):
@@ -59,7 +60,8 @@ def replay(db, normal: list[list], bad: list[list]):
         is_attack = stories[i][1]
         if (i, e.username) in stopped or e.event_type == "transfer_completed":
             continue
-        result = monitor.ingest(db, e)
+        port = int(ports.integers(1024, 65536))
+        result = monitor.ingest(db, e, port)
         if result is None:
             continue
         if is_attack:
@@ -74,7 +76,7 @@ def replay(db, normal: list[list], bad: list[list]):
             db.add(models.Transfer(created_at=e.timestamp, sender=e.username, payee=e.payee, status=status,
                                    amount_paisa=e.amount_paisa, session_id=result.session_id, risk=result.risk))
             if status == "completed":
-                monitor.ingest(db, replace(e, event_type="transfer_completed"))
+                monitor.ingest(db, replace(e, event_type="transfer_completed"), port)
     db.flush()
     # We made the past ourselves, so we know the right answer for every alert.
     for alert in db.scalars(select(models.Alert)):
@@ -84,13 +86,14 @@ def replay(db, normal: list[list], bad: list[list]):
 
 def clear(db):
     """Remove everything except the analysts' logins."""
-    for table in (models.OtpChallenge, models.Transfer, models.Alert, models.Event):
+    for table in (models.OtpChallenge, models.BlockedAddress, models.GuardSettings, models.Transfer, models.Alert,
+                  models.Event):
         db.execute(delete(table))
     db.execute(delete(models.User).where(models.User.role != "analyst"))
 
 
 def main(n: int = 40, seed: int = 5, fresh: bool = False):
-    Base.metadata.create_all(bind=engine)
+    prepare_tables()
     rng = np.random.default_rng(seed)
     start = (models.utcnow() - timedelta(days=DAYS)).replace(hour=0, minute=0, second=0, microsecond=0)
     customers = make_customers(rng, n, DAYS)

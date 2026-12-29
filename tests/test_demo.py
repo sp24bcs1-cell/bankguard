@@ -70,3 +70,13 @@ def test_a_thief_without_the_code_cannot_pay(monkeypatch):
          for k in ("login_success", "transfer_requested")}
     steps = list(live_attack.play(e.values(), {"alice": SimpleNamespace(password="secret")}))
     assert [s.code for s in steps] == [202, 0]
+
+
+def test_the_demo_skips_customers_and_addresses_that_are_shut_out(history):
+    customers = live_attack.load_customers()
+    regulars = [u for u, c in customers.items() if c.past_payments >= live_attack.REGULAR]
+    paused, blocked = set(regulars[1:]), set(live_attack.attacks.ATTACKER_SERVERS)
+    for seed in range(5):
+        parts = live_attack.prepare_loud("impossible_travel", np.random.default_rng(seed), customers, paused, blocked)
+        assert {e.username for _, events in parts for e in events} == {regulars[0]}
+        assert not {e.ip for _, events in parts for e in events} & blocked

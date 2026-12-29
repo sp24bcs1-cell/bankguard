@@ -101,3 +101,11 @@ def test_token_numbers_do_not_collide():
     names = [f"person{i}" for i in range(12)]
     text = " ".join(mask.hide("USER", n) for n in names)
     assert mask.reveal(text) == " ".join(names)
+
+
+def test_the_report_knows_what_was_already_done(alert):
+    assert "not shut out yet" in report.build_facts(alert, [], report.Mask())
+    alert.shut_at, alert.shut_by = models.utcnow(), "BankGuard"
+    alert.shut_steps = {"paused": [alert.username], "blocked": alert.ip}
+    facts = report.build_facts(alert, [], mask := report.Mask())
+    assert "automatically, because nobody answered in time (all logins ended" in facts and not mask.leaks(facts)

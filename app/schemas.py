@@ -56,5 +56,10 @@ class TransferIn(BaseModel):
     amount_paisa: int = Field(gt=0, le=100_000_000)  # at most Rs 1,000,000 per transfer
 
 
+class GuardIn(BaseModel):
+    closed: bool
+    wait_minutes: int = Field(ge=1, le=60)
+
+
 class DecisionIn(BaseModel):
     decision: Literal["confirm_attack", "false_alarm"]

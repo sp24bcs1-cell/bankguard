@@ -231,4 +231,5 @@ models/
 data/*
 !data/sessions.csv
 !data/real_logins.csv.gz
+!data/real_attacks.csv.gz
 results/dev/

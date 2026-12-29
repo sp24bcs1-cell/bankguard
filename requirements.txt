@@ -1,6 +1,7 @@
 bandit==1.9.4
 bcrypt==5.1.0
 fastapi==0.169.0
+fpdf2==2.9.0
 groq==1.7.0
 httpx==0.29.0
 joblib==1.6.0

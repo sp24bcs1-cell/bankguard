@@ -20,10 +20,22 @@ def api(method: str, path: str, **kwargs):
         st.error("The bank is not running. Double-click the BankGuard icon to start it, then reload this page.")
         st.stop()
     if r.status_code == 401 and "token" in st.session_state:
-        sign_out("You were signed out after 15 minutes without activity. Please sign in again.")
+        forget("You were signed out after 15 minutes without activity. Please sign in again.")
     if r.status_code == 403:
-        sign_out("This account is not an analyst.")
+        forget("This account is not an analyst, or this computer is blocked.")
     return r
+
+
+def download(path: str):
+    """For download buttons. Streamlit runs the result later, outside the page, where the login in
+    st.session_state cannot be read. So it is remembered here."""
+    headers = {"Authorization": f"Bearer {st.session_state.token}"}
+
+    def fetch() -> bytes:
+        r = requests.get(API + path, headers=headers, timeout=60)
+        r.raise_for_status()  # better no file than a file with an error message inside
+        return r.content
+    return fetch
 
 
 def still_working():
@@ -35,7 +47,13 @@ def still_working():
             st.session_state.token, st.session_state.extended = r.json()["access_token"], time.time()
 
 
-def sign_out(message: str = ""):
+def sign_out():
+    """The button. It also tells the bank, so that the old login stops working and nobody counts as on duty."""
+    api("POST", "/logout")
+    forget()
+
+
+def forget(message: str = ""):
     st.session_state.clear()
     st.session_state.message = message
     st.rerun()
@@ -83,4 +101,4 @@ def enter_code():
                 st.rerun()
             st.error("Wrong or expired code.")
     if st.button("Start again", type="tertiary"):
-        sign_out()
+        forget()

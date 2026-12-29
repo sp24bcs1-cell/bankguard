@@ -1,0 +1,13 @@
+trained_on,detector,log,attackers,attacker_tries,noticed,attackers_5_tries,noticed_5_tries,share_of_tries_noticed,users,users_disturbed
+our simulator,Rules only,elastic,127,953,12,101,12,0.3861490031479538,4,1
+our simulator,Rules only,loghub,24,531,9,12,7,0.9190207156308852,1,0
+our simulator,Rules only,together,151,1484,21,113,19,0.5768194070080862,5,1
+our simulator,BankGuard,elastic,127,953,15,101,15,0.4176285414480588,4,2
+our simulator,BankGuard,loghub,24,531,9,12,7,0.9190207156308852,1,0
+our simulator,BankGuard,together,151,1484,24,113,22,0.5970350404312669,5,2
+both,Rules only,elastic,127,953,12,101,12,0.3861490031479538,4,1
+both,Rules only,loghub,24,531,9,12,7,0.9190207156308852,1,0
+both,Rules only,together,151,1484,21,113,19,0.5768194070080862,5,1
+both,BankGuard,elastic,127,953,12,101,12,0.3861490031479538,4,3
+both,BankGuard,loghub,24,531,9,12,7,0.9190207156308852,1,0
+both,BankGuard,together,151,1484,21,113,19,0.5768194070080862,5,3

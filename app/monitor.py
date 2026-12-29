@@ -35,6 +35,13 @@ def client_info(request: Request) -> tuple[str, str, str]:
     return ip[:45], device[:100], country if country in COUNTRIES else ""
 
 
+def client_port(request: Request) -> int | None:
+    port = request.client.port if request.client else None
+    if config.SIMULATION_MODE and request.headers.get("x-client-port", "").isdigit():
+        port = min(int(request.headers["x-client-port"]), 65535)
+    return port
+
+
 class Monitor:
     def __init__(self):
         self.engine = Engine()
@@ -54,15 +61,16 @@ class Monitor:
         e = Ev(models.utcnow(), event_type, username, *client_info(request), amount_paisa, payee)
         # One event at a time, so two parallel requests cannot open two alerts for one attack.
         with self.lock:
-            result = self.ingest(db, e)
+            result = self.ingest(db, e, client_port(request))
             db.commit()
         return result
 
-    def ingest(self, db: Session, e: Ev) -> Assessment | None:
+    def ingest(self, db: Session, e: Ev, port: int | None = None) -> Assessment | None:
         """Log and score one event. The demo history is written with this too (simulator/seed_demo.py)."""
-        event = models.Event(**e.__dict__)
+        event = models.Event(**e.__dict__, port=port)
         db.add(event)
         verdict = self.engine.observe(e)
+        event.session_id = verdict.session_id if verdict else self.engine.session_of(e)
         return self._assess(db, event, verdict) if verdict else None
 
     def _assess(self, db: Session, event: models.Event, verdict) -> Assessment:
@@ -83,7 +91,7 @@ class Monitor:
         if alert is None:
             alert = models.Alert(created_at=event.timestamp, session_id=verdict.session_id, risk=0, status="open")
             db.add(alert)
-        alert.username, alert.ip, alert.country = event.username, event.ip, event.country
+        alert.username, alert.ip, alert.country, alert.device = event.username, event.ip, event.country, event.device
         alert.risk, alert.ml_score = max(alert.risk, risk), ml_score
         alert.rules, alert.features = verdict.rules, verdict.features
         db.flush()

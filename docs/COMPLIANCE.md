@@ -16,6 +16,10 @@ applies to systems that handle card data, and BankGuard has none.
 | Automatic scoring of the log | 10.4.1.1 automated log reviews | DE.CM-09, DE.AE-02, DE.AE-03 | Yes |
 | Alerts for the analyst | 10.4.1 logs reviewed at least once a day | DE.AE-06, RS.MA-02 | The tool is there, the daily habit is up to people |
 | Freezing risky transfers | 12.10.1 a plan for responding to incidents | RS.MI-01 | Partly. There is a reaction, but no written plan with names and phone numbers |
+| Shutting an attacker out when nobody answers | 12.10.1 | RS.MI-01 incidents are contained | Yes, for critical cases. It can be undone |
+| Origin of an attack: network, owner, receiving account | 12.10.1 | RS.AN-03 what has taken place, and the root cause | Partly. It finds the network, not the person |
+| Evidence file with exact times, ports and a fingerprint | 12.10.1 | RS.AN-07 incident data is collected, its integrity preserved | Partly. The fingerprint shows changes made after the download, not changes in the database |
+| Contact for the authorities | 12.10.1 | RS.CO-02 stakeholders are notified | **No.** It names the helpline, but a person has to report |
 | Incident report | 12.10.1 | RS.AN-03 | Draft only, a human checks it |
 | Input checks, parameterised queries, Bandit | 6.2.4 techniques against common software attacks | PR.PS-06 | Yes |
 | pip-audit | 6.3.1 find known weaknesses, 6.3.3 install critical patches within a month | ID.RA-01 | Yes, run by hand |
@@ -24,7 +28,17 @@ applies to systems that handle card data, and BankGuard has none.
 So customers follow NIST SP 800-63B-4 instead: 15 characters, no easy passwords, no rule about
 letters and numbers. They are never locked out, because an attacker could use that against them.
 
-## How the numbers were checked (27 December 2026)
+## State Bank of Pakistan
+
+Real banks in Pakistan also follow the State Bank. These points fit this project. We read the circulars
+through a summary tool, so open the originals before you quote them.
+
+| BankGuard control | Circular |
+|---|---|
+| More proof when the risk score is higher, transactions or accounts stopped in time | [BPRD Circular No. 04 of 2023, Annex](https://www.sbp.org.pk/bprd/2023/C4-Annex.pdf), section D |
+| Online payments are watched day and night | [PSD Circular No. 09 of 2018](https://www.sbp.org.pk/circulars/psd-circular-no-09-of-2018) |
+
+## How the numbers were checked (27 December 2026, the RS numbers again on 29 December)
 
 | Numbers | Official document used |
 |---|---|

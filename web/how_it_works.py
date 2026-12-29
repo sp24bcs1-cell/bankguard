@@ -1,7 +1,7 @@
 """Explains BankGuard to someone who has never heard of machine learning."""
 import streamlit as st
 
-from detection.risk import HIGH, MEDIUM
+from detection.risk import CRITICAL, HIGH, MEDIUM
 from detection.rules import ACCOUNTS_PER_IP, FAILURES_PER_ACCOUNT, RULES, TRAVEL_KMH
 from .style import badge, bullets, header
 from .words import RULES as RULE_NAMES
@@ -13,7 +13,7 @@ FLOW = """<style>
 .flow .dot { display: inline-block; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #171717; color: #fff;
   text-align: center; line-height: 1.6rem; font-size: .85rem; font-weight: 600; }
 .flow .muted { font-size: .9rem; line-height: 1.45; }
-.bands { display: grid; grid-template-columns: 40fr 30fr 30fr; gap: 4px; }
+.bands { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .bands > div { padding: .9rem 1rem; border-radius: 8px; line-height: 1.45; font-size: .92rem; }
 .bands b { display: block; font-size: 1rem; }
 </style>"""
@@ -36,7 +36,7 @@ def page():
         step(1, "Someone visits", "A person logs in or sends money. BankGuard writes down when, from where and with which device."),
         step(2, "Two kinds of checks", "Four fixed rules look for known tricks. Two learning models look for anything unusual."),
         step(3, "One number", "All checks are combined into one risk score from 0 to 100."),
-        step(4, "The right reaction", "The higher the risk, the stronger the reaction. A person takes the final decision."),
+        step(4, "The right reaction", "The higher the risk, the stronger the reaction, day and night. A person takes the final decision."),
     ]) + "</div>")
 
     with st.container(border=True, key="card_bands"):
@@ -45,8 +45,10 @@ def page():
           <div style="background:#f5f5f5"><b>0 to {MEDIUM - 1}: let through</b>The customer notices nothing.</div>
           <div style="background:#fef3c7"><b>{MEDIUM} to {HIGH - 1}: ask for a code</b>The customer types a code from their
             phone. A thief does not have that phone.</div>
-          <div style="background:#fee2e2"><b>{HIGH} to 100: hold and call</b>A payment is put on hold and a person at the
-            bank calls the customer.</div></div>""")
+          <div style="background:#fee2e2"><b>{HIGH} to {CRITICAL - 1}: hold and call</b>A payment is put on hold at once, and a
+            person at the bank calls the customer.</div>
+          <div style="background:#fecaca"><b>{CRITICAL} to 100: shut out</b>The same. If nobody answers in time, BankGuard
+            shuts the visitor out by itself.</div></div>""")
 
     rules, models = st.columns(2, gap="medium")
     with rules.container(border=True, key="card_rules", height="stretch"):
@@ -59,10 +61,10 @@ def page():
     with models.container(border=True, key="card_models", height="stretch"):
         st.subheader("Two models that learned", anchor=False)
         bullets(["Random Forest has seen thousands of normal visits and hundreds of attacks. It asks: does this look like an "
-                 "attack I know?",
+                 "attack I know? It learned from our simulated bank and from logins modelled on a real service.",
                  "Isolation Forest was never told what an attack is. It asks: is this visit different from all others?"])
         st.subheader("Who decides what", anchor=False)
-        bullets(["The computer may ask for a code or put a payment on hold. Both can be undone.",
+        bullets(["The computer may ask for a code, put a payment on hold, or shut a visitor out. All of that can be undone.",
                  "Only a person can release the money or stop it for good.",
                  "The AI writer only drafts the report. It gets no names or addresses and takes no decisions."])
         st.subheader("What it cannot do", anchor=False)

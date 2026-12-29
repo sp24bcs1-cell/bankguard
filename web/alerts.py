@@ -1,9 +1,9 @@
 """One case at a time: what happened, what BankGuard did, and what the analyst should do now."""
 import streamlit as st
 
-from detection.risk import HIGH, MEDIUM, band
+from detection.risk import CRITICAL, HIGH, MEDIUM, band
 from detection.rules import RULES
-from . import words
+from . import origins, words
 from .bank import api, still_working
 from .style import badge, bullets, header, numbered
 
@@ -22,7 +22,7 @@ MEASUREMENTS = {
 
 SCALE = f"""<style>
 .scale {{ position: relative; height: 8px; border-radius: 4px; margin: .5rem 0 .4rem; background: linear-gradient(
-  to right, #e5e5e5 {MEDIUM}%, #fcd34d {MEDIUM}% {HIGH}%, #f87171 {HIGH}%); }}
+  to right, #e5e5e5 {MEDIUM}%, #fcd34d {MEDIUM}% {HIGH}%, #f87171 {HIGH}% {CRITICAL}%, #b91c1c {CRITICAL}%); }}
 .scale i {{ position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: #0a0a0a;
   box-shadow: 0 0 0 2px #fff; transform: translateX(-2px); }}
 .marks {{ position: relative; height: 1.2rem; font-size: .8rem; color: #737373; }}
@@ -95,7 +95,7 @@ def case(a: dict):
         st.html(f"""<div style="margin-top:.4rem"><b>Risk {a['risk']:.0f} out of 100</b>
             <div class="scale"><i style="left: {a['risk']:.0f}%"></i></div>
             <div class="marks"><span>let through</span><span style="left: {MEDIUM}%">ask for a code</span>
-            <span style="left: {HIGH}%">hold the money, call a person</span></div></div>""")
+            <span style="left: {HIGH}%">hold the money</span><span style="right: 0">shut out</span></div></div>""")
     with st.container(border=True, key="card_decision"):
         if a["status"] == "open":
             st.subheader("What to do now", anchor=False)
@@ -104,6 +104,10 @@ def case(a: dict):
         else:
             st.subheader("Decided", anchor=False)
             st.text(f"{label}. Decided by {a['decided_by']}.")
+            if a["status"] == "confirmed" and a.get("shut_steps", {}).get("paused"):
+                st.caption("When the customer has a new password, open Protection and let them pay again.")
+    with st.container(border=True, key="card_origin"):
+        origins.of_case(a)
     with st.container(border=True, key="card_report"):
         report(a)
     with st.expander("Technical details"):
@@ -114,11 +118,15 @@ def decision(a: dict):
     held = words.money(a, "frozen")
     yes, no, _ = st.columns([1, 1, .6])
     with yes.popover("Yes, an attack", type="primary", width="stretch"):
-        st.write(f"{words.rupees(held)} on hold will **not** be sent." if held else "No money is on hold.")
+        st.write((f"{words.rupees(held)} on hold will **not** be sent. " if held else "No money is on hold. ")
+                 + ("The visitor is already shut out." if a.get("shut_at") else
+                    "BankGuard also shuts the visitor out: it blocks the address, and pauses the payments of accounts that "
+                    "were entered."))
         if st.button("Confirm attack", type="primary", key=f"attack_{a['id']}"):
             decide(a, "confirm_attack")
     with no.popover("No, false alarm", width="stretch"):
-        st.write(f"{words.rupees(held)} **will be sent** now. This cannot be undone." if held else "No money is on hold.")
+        st.write((f"{words.rupees(held)} **will be sent** now. This cannot be undone." if held else "No money is on hold.")
+                 + (" The customer can use the account again." if a.get("shut_at") else ""))
         if st.button("Confirm false alarm", key=f"false_{a['id']}"):
             decide(a, "false_alarm")
 

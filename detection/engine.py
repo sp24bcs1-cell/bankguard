@@ -105,6 +105,11 @@ class Engine:
         s.rules.update(evaluate_rules(e.event_type, signals))
         return Verdict(s.id, self._features(s), sorted(s.rules))
 
+    def session_of(self, e: Ev) -> str:
+        """The id of the visit that this event belongs to, or "" if there is none."""
+        s = self.sessions.get((e.ip, e.device))
+        return s.id if s and e.timestamp - s.last <= SESSION_GAP else ""
+
     # -- learning what is normal ----------------------------------------------
     def _learn(self, e: Ev):
         """login_confirmed = a token was issued. transfer_completed = the money moved.

@@ -4,7 +4,7 @@ This file only handles signing in and the menu. Each page has its own file in th
 """
 import streamlit as st
 
-from web import alerts, bank, how_it_works, live_demo, overview, results, style
+from web import alerts, bank, how_it_works, live_demo, origins, overview, protection, results, style
 
 st.set_page_config(page_title="BankGuard", page_icon="static/icon.png", layout="wide")
 
@@ -13,11 +13,13 @@ def menu() -> dict[str, list]:
     pages = {
         "overview": st.Page(overview.page, title="Overview", icon=":material/dashboard:", url_path="overview", default=True),
         "alerts": st.Page(alerts.page, title="Alerts", icon=":material/notifications:", url_path="alerts"),
+        "origins": st.Page(origins.page, title="Attack origins", icon=":material/public:", url_path="origins"),
+        "protection": st.Page(protection.page, title="Protection", icon=":material/shield:", url_path="protection"),
         "demo": st.Page(live_demo.page, title="Live demo", icon=":material/play_circle:", url_path="demo"),
         "how": st.Page(how_it_works.page, title="How it works", icon=":material/account_tree:", url_path="how"),
         "results": st.Page(results.page, title="Test results", icon=":material/bar_chart:", url_path="results")}
     st.session_state.pages = pages  # so that buttons on one page can open another
-    return {"Security desk": [pages["overview"], pages["alerts"]],
+    return {"Security desk": [pages[p] for p in ("overview", "alerts", "origins", "protection")],
             "Presentation": [pages["demo"], pages["how"], pages["results"]]}
 
 

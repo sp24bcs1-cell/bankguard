@@ -11,10 +11,15 @@ from . import config, models, security
 OTP_MINUTES = 5
 
 
-def send_code(username: str, code: str):
-    """There is no SMS provider in this project, so the 'phone' is the server's own window."""
+def send_message(to: str, text: str):
+    """There is no SMS provider in this project, so every 'phone' is the server's own window."""
     if config.SIMULATION_MODE:
-        print(f"[SMS to {username}] Your BankGuard code is {code}", flush=True)
+        print(f"[SMS to {to}] {text}", flush=True)
+
+
+def send_code(username: str, code: str):
+    if config.SIMULATION_MODE:
+        send_message(username, f"Your BankGuard code is {code}")
     else:  # never show the code itself here
         print("A one-time code was made but cannot be delivered: SIMULATION_MODE is not 1 in .env", flush=True)
 

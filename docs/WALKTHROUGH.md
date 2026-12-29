@@ -68,7 +68,26 @@ what is normal for each customer and compares the session with it.
 19. What happens on a 429 answer, on a wrong key, and without internet?
 20. Why must the language model not decide about blocking?
 
-## 5. The dashboard (`dashboard.py`, `web/`)
+## 5. Acting alone and the origin of an attack (`app/guard.py`, `app/origin.py`, `app/evidence.py`)
+
+These were your ideas, so expect most questions here. `guard.py` starts with the four degrees. A small
+background thread looks every 3 seconds for critical cases that waited too long.
+
+25. The money is frozen at once anyway. Why does BankGuard also need to act when nobody answers?
+26. Why does it act alone only from 90, and not from 70?
+27. Which two things does it never do, and why?
+28. An attacker types wrong passwords for your account all night. Why are you not shut out?
+29. What does an internet address tell you, and what not? Why is the receiving account often better?
+30. Why does the evidence file hold the port number, the time in UTC and a SHA-256 fingerprint?
+
+## 6. Learning from real behaviour (`ml/both_worlds.py`, `ml/real_attacks.py`, `ml/night_watch.py`)
+
+31. What got better and what got worse when the model also learned from the login data?
+32. By the rule written down before the test, the old model should have stayed. Why is it honest to
+    switch, and only if you say this?
+33. Why did BankGuard notice only 21 of 151 real attackers?
+
+## 7. The dashboard (`dashboard.py`, `web/`)
 
 `dashboard.py` signs the analyst in and builds the menu. Each page is one file in `web/`. The pages
 only talk to the bank's API. `web/words.py` turns the measurements into plain sentences.
@@ -113,3 +132,20 @@ only talk to the bank's API. `web/words.py` turns the measurements into plain se
 23. Otherwise an unlocked computer would stay signed in all day. Only real clicks extend the login.
 24. Two attacks were missed or only asked for a code. No detector finds everything, and a dashboard
     can only show what was detected. That is why the Test results page exists.
+25. The thief is still logged in and can try again, change tricks or look at private data. Shutting them out
+    ends the attack, freezing only stops one payment.
+26. On new simulated banks, 81 of 25,030 honest visits reached 70, but only 5 reached 90. Alone, it should
+    only act when it is very sure.
+27. It never releases money, because nobody can undo that. It never lets the language model decide.
+28. Only accounts that were really entered are paused. Your own address is not blocked either, if you used
+    it on three different days.
+29. It tells you the network, not the person. Thieves rent servers or use hijacked computers. The receiving
+    account was opened by somebody whom the bank knows.
+30. Many customers can share one address, so the provider needs the port and the exact second. The
+    fingerprint shows whether anybody changed the file after the download.
+31. Better: 68% of the takeovers in the login data instead of 43%. Worse: more honest logins disturbed (4.0%
+    instead of 2.7%), and 41% of the held-out attack instead of 55%.
+32. A rule written down before the test protects you from picking the numbers you like. If you leave it, the
+    reader must know, or the result looks stronger than it is.
+33. Most of them tried only a few passwords and left, and the rule waits for 10 failures. A login log of a
+    server also has no devices, and those attackers used names without a history. The 21 made 58% of all tries.

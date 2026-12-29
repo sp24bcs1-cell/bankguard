@@ -8,7 +8,7 @@ import groq
 
 from detection.risk import band
 from detection.rules import RULES
-from . import config, models
+from . import config, guard, models
 
 SYSTEM_PROMPT = """You help a bank's security analyst. Write a short incident report in plain text.
 Use only the facts you are given. If something is not in the facts, say it is unknown.
@@ -78,7 +78,18 @@ def build_facts(alert: models.Alert, transfers: list[models.Transfer], mask: Mas
               for t in transfers]
     if transfers:
         lines.append(f"Largest transfer: {f['amount_ratio']:.1f} times this customer's usual amount")
+    lines.append("Protection so far: " + protection(alert))
     return "\n".join(lines)
+
+
+def protection(alert: models.Alert) -> str:
+    """What was already done, so that the report does not suggest it again."""
+    if not alert.shut_at:
+        return "the visitor is not shut out yet, an analyst still has to decide"
+    steps = ["all logins ended and payments paused"] * bool(alert.shut_steps.get("paused"))
+    steps += ["source address blocked for 24 hours"] * bool(alert.shut_steps.get("blocked"))
+    who = "automatically, because nobody answered in time" if alert.shut_by == guard.MYSELF else "after an analyst confirmed the attack"
+    return f"visitor shut out {who}" + (f" ({', '.join(steps)})" if steps else "")
 
 
 def template_report(facts: str) -> str:

@@ -23,6 +23,7 @@ def page():
 def news():
     stats, alerts = api("GET", "/stats").json(), api("GET", "/alerts").json()
     status(stats, alerts)
+    watch(stats["guard"])
     numbers(stats)
     activity(stats["hours"])
     latest(alerts)
@@ -49,13 +50,30 @@ def status(stats: dict, alerts: list[dict]):
             st.switch_page(st.session_state.pages["alerts"])
 
 
+def watch(guard: dict):
+    """Is a person there, and what happens if not?"""
+    people = len(guard["on_duty"])
+    with st.container(border=True, key="card_watch"):
+        text, button = st.columns([4, 1.1], vertical_alignment="center")
+        if guard["waits"]:
+            label, line = badge("Someone is on duty"), (
+                f"{people} {'person is' if people == 1 else 'people are'} watching. If a critical case gets no answer within "
+                f"{guard['wait_minutes']} minutes, BankGuard shuts the visitor out by itself.")
+        else:
+            label = badge("Bank closed" if guard["closed"] else "Nobody on duty", "amber")
+            line = "BankGuard does not wait for a person now. It shuts the visitor out of every critical case by itself."
+        text.html(f'<div style="display:flex;gap:.8rem;align-items:center">{label}<span>{line}</span></div>')
+        if button.button("Protection", width="stretch", icon=":material/shield:"):
+            st.switch_page(st.session_state.pages["protection"])
+
+
 def numbers(s: dict):
     alerts = s["confirmed"] + s["false_alarms"]
     calm = 100 * (1 - s["extra_check"] / s["served"]) if s["served"] else 100
     cards([
         number_card("Waiting for a decision", str(s["open"]),
                     f"{rupees(s['held_paisa'])} on hold" if s["held_paisa"] else "No money on hold",
-                    "A person decides, never the computer alone", "Now", "red" if s["open"] else "green"),
+                    "Money on hold only moves when a person says so", "Now", "red" if s["open"] else "green"),
         number_card("Attacks confirmed", str(s["confirmed"]), f"{rupees(s['stopped_paisa'])} stopped",
                     "Payments that never left the bank", "30 days"),
         number_card("False alarms", str(s["false_alarms"]), f"Out of {alerts} decided cases",

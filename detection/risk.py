@@ -9,13 +9,14 @@
 3. All strengths are combined with "noisy OR": 1 - (1 - a)(1 - b)(1 - c)...
    One strong signal is enough, several medium ones add up, and it never passes 100.
    Weak spot: this assumes independent evidence, but rules and models see the same behaviour.
-4. The limits 40 and 70 are where CVSS, the common scale for software flaws, starts "medium" (4.0)
-   and "high" (7.0).
+4. The limits 40, 70 and 90 are where CVSS, the common scale for software flaws, starts "medium"
+   (4.0), "high" (7.0) and "critical" (9.0).
 """
 from .rules import RULES
 
 MEDIUM = 40  # from here on: ask for a one-time code
 HIGH = 70    # from here on: freeze the transfer and alert the analyst
+CRITICAL = 90  # from here on: if no analyst answers in time, BankGuard shuts the attacker out by itself
 
 ANOMALY_IMPACT = 50         # "moderate" on the NIST SP 800-30 scale
 UNKNOWN_CONFIDENCE = 0.5    # a rule without a track record: right half of the time

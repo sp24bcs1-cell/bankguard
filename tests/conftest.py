@@ -6,6 +6,7 @@ os.environ["SECRET_KEY"] = "test-key-" + "x" * 40
 os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
 os.environ["SIMULATION_MODE"] = "1"
 os.environ["GROQ_API_KEY"] = ""
+os.environ["GUARD"] = "0"  # no background thread, the tests call guard.sweep() themselves
 
 import bcrypt  # noqa: E402
 import pytest  # noqa: E402

@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from sqlalchemy import select
 
 from app import models
 from app.database import SessionLocal
@@ -65,7 +66,8 @@ def test_high_risk_is_frozen_until_the_analyst_decides(client, bank, force_risk,
     url = f"/alerts/{alerts[0]['id']}/decision"
     done = client.post(url, json={"decision": decision}, headers=bank["carol"]).json()
     assert [t["status"] for t in done["transfers"]] == [status] * 2
-    assert balance(client, bank["alice"]) == before - moved
+    with SessionLocal() as db:
+        assert db.scalar(select(models.User.balance_paisa).where(models.User.username == "alice")) == before - moved
     assert client.post(url, json={"decision": decision}, headers=bank["carol"]).status_code == 409
 
 
@@ -77,11 +79,11 @@ def test_overview_numbers(client, bank, force_risk):
     assert (stats["open"], stats["held_paisa"], stats["stopped_paisa"], stats["confirmed"]) == (1, 200_000, 0, 0)
     assert (stats["served"], stats["extra_check"]) == (5, 1)  # 3 logins and 2 payments, one of them held
     assert sum(h["total"] for h in stats["hours"]) == 5 and sum(h["suspicious"] for h in stats["hours"]) == 1
+    assert client.get("/stats", headers=bank["alice"]).status_code == 403
     alert = client.get("/alerts", headers=bank["carol"]).json()[0]["id"]
     client.post(f"/alerts/{alert}/decision", json={"decision": "confirm_attack"}, headers=bank["carol"])
     stats = client.get("/stats", headers=bank["carol"]).json()
     assert (stats["open"], stats["held_paisa"], stats["stopped_paisa"], stats["confirmed"]) == (0, 0, 200_000, 1)
-    assert client.get("/stats", headers=bank["alice"]).status_code == 403
 
 
 def test_only_analysts_see_alerts(client, bank):

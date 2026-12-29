@@ -7,7 +7,13 @@ from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 
 with open(Path(__file__).with_name("countries.csv"), encoding="utf-8") as f:
-    COUNTRIES = {row["country"]: (float(row["lat"]), float(row["lon"])) for row in csv.DictReader(f)}
+    _ROWS = list(csv.DictReader(f))
+COUNTRIES = {row["country"]: (float(row["lat"]), float(row["lon"])) for row in _ROWS}
+NAMES = {row["country"]: row["name"] for row in _ROWS}
+
+
+def country_name(code: str) -> str:
+    return NAMES.get(code) or (f"country {code}" if code else "unknown")
 
 
 def distance_km(a: str, b: str) -> float:

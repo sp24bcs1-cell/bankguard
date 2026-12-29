@@ -3,6 +3,7 @@
 python launcher.py          start the bank and the dashboard, then open the browser
 python launcher.py server   start only the bank
 python launcher.py reset    delete all cases and make a fresh month of demo history
+python launcher.py update   get the newest version from GitHub
 """
 import os
 import secrets
@@ -47,7 +48,17 @@ def run(*args):
 
 
 # --- first start: make whatever is missing ------------------------------------------------
+def install_packages():
+    """A new version may need new packages. Only runs when requirements.txt changed since the last time."""
+    wanted, done = (ROOT / "requirements.txt").read_text(encoding="utf-8"), Path(sys.prefix) / "bankguard-installed.txt"
+    if not done.exists() or done.read_text(encoding="utf-8") != wanted:
+        print("Installing the packages this version needs. This can take a few minutes the first time...", flush=True)
+        run("pip", "install", "--quiet", "--disable-pip-version-check", "-r", "requirements.txt")
+        done.write_text(wanted, encoding="utf-8")
+
+
 def prepare():
+    install_packages()
     env = ROOT / ".env"
     if not env.exists():
         env.write_text(f"SECRET_KEY={secrets.token_hex(32)}\nSIMULATION_MODE=1\n", encoding="utf-8")
@@ -57,9 +68,9 @@ def prepare():
         print("Training the models. This takes a few seconds...")
         run("ml.train")
     from app import models
-    from app.database import Base, SessionLocal, engine
+    from app.database import SessionLocal, prepare_tables
     from sqlalchemy import func, select
-    Base.metadata.create_all(engine)
+    prepare_tables()  # also brings a database from an older version up to date
     with SessionLocal() as db:
         customers = db.scalar(select(func.count()).where(models.User.role == "customer"))
         analysts = db.scalar(select(func.count()).where(models.User.role == "analyst"))
@@ -74,9 +85,21 @@ def prepare():
         run("app.create_analyst")
 
 
-def reset():
+def must_be_closed():
     if bank_is_up():
         raise SystemExit("BankGuard is running. Close its black window first, then try again.")
+
+
+def update():
+    must_be_closed()
+    if subprocess.run(["git", "pull", "--ff-only"], cwd=ROOT).returncode:  # nosec B603 B607 (fixed command)
+        raise SystemExit("\nThe update did not work. The reason is in the lines above. Nothing was changed.")
+    install_packages()
+    print("\nBankGuard is up to date. Double-click the BankGuard icon to start.")
+
+
+def reset():
+    must_be_closed()
     print("This deletes all cases, payments and demo customers, and makes a fresh month of history.\n"
           "Your own login, your .env file and your models stay.")
     if input("Type Y and press Enter to continue: ").strip().lower() != "y":
@@ -134,4 +157,4 @@ def start(only_bank: bool):
 
 if __name__ == "__main__":
     task = sys.argv[1] if len(sys.argv) > 1 else ""
-    reset() if task == "reset" else start(only_bank=task == "server")
+    {"reset": reset, "update": update}.get(task, lambda: start(only_bank=task == "server"))()

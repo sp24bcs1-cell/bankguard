@@ -1,0 +1,15 @@
+{
+  "attackers": 151,
+  "tries": 1484,
+  "countries": 32,
+  "favourite_names": {
+    "root": 910,
+    "admin": 207,
+    "": 43,
+    "ubnt": 37,
+    "pi": 27,
+    "test": 22,
+    "support": 16,
+    "default": 11
+  }
+}

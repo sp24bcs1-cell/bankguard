@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -19,6 +19,9 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(10), default="customer")  # customer or analyst
     # Money is whole paisa in an integer. Floats cannot store most decimals exactly.
     balance_paisa: Mapped[int] = mapped_column(Integer, default=10_000_000)  # Rs 100,000
+    paused_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the alert that paused this account's payments
+    signed_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # logins from before this no longer count
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # analysts only: who is on duty?
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -36,6 +39,10 @@ class Event(Base):
     amount_paisa: Mapped[int | None] = mapped_column(Integer, nullable=True)
     payee: Mapped[str] = mapped_column(String(50), default="")
     risk: Mapped[float | None] = mapped_column(Float, nullable=True)
+    session_id: Mapped[str] = mapped_column(String(16), default="", index=True)  # same as in Alert and Transfer
+    # Many customers of a mobile network share one address. The provider can only tell them apart
+    # with the port number and the exact second (RFC 6302).
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Transfer(Base):
@@ -70,6 +77,7 @@ class Alert(Base):
     username: Mapped[str] = mapped_column(String(50))
     ip: Mapped[str] = mapped_column(String(45))
     country: Mapped[str] = mapped_column(String(50), default="")
+    device: Mapped[str] = mapped_column(String(100), default="")
     risk: Mapped[float] = mapped_column(Float)
     ml_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     rules: Mapped[list] = mapped_column(JSON, default=list)
@@ -78,3 +86,25 @@ class Alert(Base):
     decided_by: Mapped[str] = mapped_column(String(50), default="")
     report: Mapped[str] = mapped_column(Text, default="")
     report_source: Mapped[str] = mapped_column(String(60), default="")
+    shut_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when the attacker was shut out (app/guard.py)
+    shut_by: Mapped[str] = mapped_column(String(50), default="")  # "BankGuard" or the analyst
+    shut_steps: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class BlockedAddress(Base):
+    """An internet address that may not log in or pay for a while."""
+
+    __tablename__ = "blocked_addresses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ip: Mapped[str] = mapped_column(String(45), index=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"))
+    until: Mapped[datetime] = mapped_column(DateTime)
+
+
+class GuardSettings(Base):
+    """One row: how long BankGuard waits for a person."""
+
+    __tablename__ = "guard_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)  # the bank is closed: do not wait at all
+    wait_minutes: Mapped[int] = mapped_column(Integer, default=5)

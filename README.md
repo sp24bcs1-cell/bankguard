@@ -2,8 +2,8 @@
 
 Hybrid rule and machine learning detection of account takeover and fraudulent transfers for a mock
 banking API. Semester project, cyber security. **All customers, attacks and money in
-the demo are synthetic.** The models were also tested on real card payments and on logins modelled on a
-real service.
+the demo are synthetic.** The live model also learned from logins modelled on a real service, and it was
+tested against 151 real attackers.
 
 ![Attack sessions detected by rules, ML and the hybrid](results/fig2_recall_by_attack.png)
 
@@ -18,10 +18,13 @@ real service.
 |---|---|
 | 0 to 39 | allow |
 | 40 to 69 | ask for a one-time code |
-| 70 to 100 | freeze the transfer and alert the analyst |
+| 70 to 89 | freeze the transfer and alert the analyst, however long the answer takes |
+| 90 to 100 | the same, and if nobody answers in time: end the logins, pause payments, block the address |
 
 5. The analyst sees the alert in a dashboard, can ask for a written incident report, and decides.
    The report is drafted by a language model that only sees masked data and never blocks anything.
+6. Every case shows where the attack came from: the network, its owner, and the account the money was
+   going to. One button packs the evidence for the authorities.
 
 ## Set up (Windows Command Prompt)
 
@@ -48,16 +51,19 @@ python -m ml.evaluate
 python -m ml.replicate
 python -m ml.figures
 python -m ml.train
+python -m ml.night_watch
 ```
 
-Two more experiments use data that is not simulated (sources: [STANDARDS.md](docs/STANDARDS.md)):
+More experiments use data that is not simulated (sources: [STANDARDS.md](docs/STANDARDS.md)):
 
 ```
 python -m ml.real_logins
+python -m ml.both_worlds
+python -m ml.real_attacks
 python -m ml.real_cards
 ```
 
-The second one downloads 150 MB once and takes several minutes.
+The last one downloads 150 MB once and takes several minutes.
 
 Tables and charts are written to `results/`. The random seed is fixed, so you should get the same
 numbers as in the paper. Other library versions can shift the last digits.
@@ -73,8 +79,10 @@ Keep the black window open: one-time codes appear there, and closing it stops ev
 | Page | What it is for |
 |---|---|
 | Overview | is the bank under attack, and what should happen next |
-| Alerts | one case at a time: what happened, what BankGuard did, what to do now, the AI report |
-| Live demo | start a normal customer or one of the four attacks with a button |
+| Alerts | one case at a time: what happened, what to do now, where it came from, the evidence, the AI report |
+| Attack origins | a world map of real attackers and of this bank's cases, and who runs any internet address |
+| Protection | who is on duty, what BankGuard may do alone, and buttons to undo it |
+| Live demo | start a normal customer or one of the four attacks with a button, by day or at night |
 | How it works | the idea in four steps, without technical words |
 | Test results | the measured numbers from the folder `results`, simulated and real |
 
@@ -83,6 +91,7 @@ Keep the black window open: one-time codes appear there, and closing it stops ev
 | `BankGuard.bat` | starts everything (the desktop icon points here) |
 | `windows\Start server only.bat` | starts only the bank |
 | `windows\Reset demo.bat` | a fresh month of demo history. Use it on the day you present |
+| `windows\Update BankGuard.bat` | gets the newest version from GitHub and installs what it needs |
 
 The same without the icon, each in its own window with `(venv)` active:
 
@@ -110,6 +119,8 @@ python -m app.check_groq
 | `app/` | the bank API: accounts, tokens, one-time codes, transfers, alerts, reports |
 | `detection/engine.py` | turns events into sessions and measurements, used offline and live |
 | `detection/rules.py`, `risk.py`, `features.py` | rules, risk formula, feature choice |
+| `app/guard.py` | what BankGuard does when nobody answers, and how to undo it |
+| `app/origin.py`, `app/evidence.py`, `detection/networks.py` | where an attack came from, the evidence file, who runs a network |
 | `simulator/` | normal customers, attacks, dataset, live attack player, security check |
 | `dashboard.py`, `web/` | the dashboard: sign-in and menu, and one file per page |
 | `launcher.py`, `BankGuard.bat`, `windows/` | start, stop and reset with a double-click |
@@ -123,6 +134,9 @@ python -m app.check_groq
   works on this simulator. On logins modelled on a real service the results are clearly worse.
 - `x-client-ip`, `x-device` and `x-country` are trusted only when `SIMULATION_MODE=1`. A real bank
   must take them from its own proxy and device checks.
+- An address leads to a network, not to a person. Attackers use rented servers, VPNs and hijacked
+  computers. Only the network's owner knows its customer, and only tells the authorities.
+- The list of network owners is a copy from the day it was built (`tools/build_networks.py`), so it ages.
 - Rate limits and session state live in the memory of one process.
 - There is no real SMS provider and no cloud deployment.
 
@@ -130,6 +144,12 @@ python -m app.check_groq
 
 The dashboard uses the font [Geist](https://github.com/vercel/geist-font) (SIL Open Font License, see
 `static/geist-LICENSE.txt`). Its look follows the example dashboard of [shadcn/ui](https://ui.shadcn.com/examples/dashboard).
+
+The list of network owners combines [IP address data by DB-IP](https://db-ip.com),
+[RouteViews](https://www.routeviews.org) and the [NRO](https://www.nro.net), packaged by
+[ip-location-db](https://github.com/sapics/ip-location-db) (CC BY 4.0). The coast lines of the map come from
+Natural Earth through [world-atlas](https://github.com/topojson/world-atlas) (ISC). The logs of the real attackers
+come from [loghub](https://github.com/logpai/loghub) and [Elastic](https://github.com/elastic/examples) (Apache 2.0).
 
 ## Use of AI
 

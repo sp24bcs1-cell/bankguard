@@ -1,14 +1,16 @@
 """Attack your own bank with one click. Uses the attack simulator, which only talks to this computer."""
+import time
 from collections import Counter
 from html import escape
 
 import numpy as np
 import streamlit as st
 
+from detection.risk import CRITICAL
 from simulator import live_attack
 from .bank import api, still_working
-from .style import badge, header
-from .words import ATTACKS, headline, name, rupees
+from .style import badge, bullets, header
+from .words import ALONE, ATTACKS, headline, money, name, rupees, shut_out
 
 SCENES = {  # kind: (title, what the visitor does, what to watch for)
     "normal": ("A normal customer", "Logs in from home and pays someone they know.",
@@ -23,13 +25,19 @@ SCENES = {  # kind: (title, what the visitor does, what to watch for)
                             "The login looks normal. Only the payment gives it away."),
 }
 ANSWERS = {200: ("Let in", "green"), 202: ("Right password, code needed", "amber"), 401: ("Wrong password", ""),
-           429: ("Blocked, too many tries", "red")}
+           429: ("Blocked, too many tries", "red"), 403: ("Address is blocked", "red")}
 PAYMENTS = {"completed": ("Sent", "green"), "otp_required": ("Code needed first", "amber"),
             "frozen": ("On hold", "red")}
+REFUSED = {401: ("Logged out by the bank", "red"), 403: ("Address is blocked", "red"), 423: ("Payments are paused", "red")}
+PATIENCE = 9  # seconds this page waits for BankGuard to act alone. It checks its cases every 3 seconds.
 
 
 def page():
     header("Live demo", "Pick a visitor and watch what the bank does. Everything happens on this computer.")
+    guard = api("GET", "/guard").json()
+    st.session_state.night = guard["closed"]
+    st.toggle("Night: the bank is closed and nobody answers", key="night", on_change=close_bank, args=(guard,),
+              help="BankGuard then does not wait for a person. In a critical case it shuts the visitor out by itself.")
     columns = st.columns(len(SCENES))
     clicked = None
     for column, (kind, (title, text, _)) in zip(columns, SCENES.items()):
@@ -37,46 +45,74 @@ def page():
             st.html(f'<b>{title}</b><div class="muted" style="font-size:.88rem;margin-top:.3rem;min-height:4.2rem">{text}</div>')
             if st.button("Start", key=f"start_{kind}", width="stretch", type="secondary" if kind == "normal" else "primary"):
                 clicked = kind
+    area = st.empty()  # one place for the running and the finished demo, so the old one never stays below the new one
     if clicked:
         still_working()
-        run(clicked)
+        run(clicked, guard, area)
     if "demo" in st.session_state:
-        result(st.session_state.demo)
+        with area.container():
+            result(st.session_state.demo)
     elif not clicked:
         st.caption("Every click picks another customer by chance. Attacks also come in quieter versions that are harder "
                    "to catch. The Test results page shows how BankGuard does on those.")
 
 
-def run(kind: str):
+def close_bank(guard: dict):
+    still_working()
+    st.session_state.pop("demo", None)
+    api("PUT", "/guard", json={"closed": st.session_state.night, "wait_minutes": guard["wait_minutes"]})
+
+
+def run(kind: str, guard: dict, screen):
     st.session_state.pop("demo", None)
     try:
         customers = live_attack.load_customers()
-        parts = live_attack.prepare_loud(kind, np.random.default_rng(), customers)
+        parts = live_attack.prepare_loud(kind, np.random.default_rng(), customers,
+                                         paused=[a["username"] for a in guard["paused"]],
+                                         blocked=[b["ip"] for b in guard["blocked"]])
     except (FileNotFoundError, LookupError):
         st.error("The demo customers are missing or too old. Close BankGuard and double-click \u201cReset demo\u201d in the "
                  "folder windows.")
         return
-    steps, screen = [], st.empty()
+    steps = []
     waiting = "The customer is typing the payment. A person needs a few seconds for that." if kind == "normal" else ""
     for title, events in parts:
         for step in live_attack.play(events, customers, honest=not title.startswith("Attack")):
             steps.append(step)
             screen.html(log(kind, steps, running=True, note=waiting if len(steps) == 1 else ""))
-    screen.empty()
-    addresses = {e.ip for e in parts[-1][1]}
-    case = next((a for a in api("GET", "/alerts").json() if a["status"] == "open" and a["ip"] in addresses), None)
-    st.session_state.demo = {"kind": kind, "steps": steps, "case": case}
+    case, note = find_case(parts[-1][1]), ""
+    if case and guard["closed"] and case["risk"] >= CRITICAL:
+        screen.html(log(kind, steps, running=True, note="Nobody is there to answer. BankGuard is deciding by itself."))
+        end = time.time() + PATIENCE
+        while not case["shut_at"] and time.time() < end:
+            time.sleep(1)
+            case = find_case(parts[-1][1]) or case
+        if case["shut_at"]:  # and what if the visitor simply comes back?
+            steps += live_attack.play(parts[-1][1][:1], customers)
+            note = f"Try {len(steps)}: the visitor came back after BankGuard shut them out."
+    st.session_state.demo = {"kind": kind, "steps": steps, "case": case, "night": guard["closed"], "note": note}
+
+
+def find_case(events: list) -> dict | None:
+    addresses = {e.ip for e in events}
+    return next((a for a in api("GET", "/alerts").json() if a["status"] == "open" and a["ip"] in addresses), None)
 
 
 def result(demo: dict):
     left, right = st.columns([1.7, 1], gap="medium")
-    left.html(log(demo["kind"], demo["steps"], running=False))
+    left.html(log(demo["kind"], demo["steps"], running=False, note=demo["note"]))
     with right.container(border=True, key="card_result"):
         kind, case, steps = demo["kind"], demo["case"], demo["steps"]
         if case:
-            st.html(badge("Case opened", "red"))
-            st.subheader("BankGuard noticed", anchor=False)
+            alone = case["shut_at"] and case["shut_by"] == ALONE
+            st.html(badge("BankGuard acted alone", "red") if alone else badge("Case opened", "red"))
+            st.subheader("The visitor is shut out" if alone else "BankGuard noticed", anchor=False)
             st.text(headline(case) + ".")
+            if alone:
+                bullets(shut_out(case))
+            elif demo["night"]:
+                held = f"{rupees(money(case, 'frozen'))} stays on hold" if money(case, "frozen") else "The case waits"
+                st.text(f"{held} until a person decides. The risk is {case['risk']:.0f}. BankGuard acts alone from {CRITICAL} on.")
             if st.button("Open the case", type="primary", width="stretch"):
                 st.session_state.chosen = case["id"]
                 st.switch_page(st.session_state.pages["alerts"])
@@ -100,7 +136,7 @@ def log(kind: str, steps: list, running: bool, note: str = "") -> str:
     rows = "".join(f'<tr><td class="when">{i}</td><td>{escape(action)}</td><td class="right">{badge(text, colour)}</td></tr>'
                    for i, (action, text, colour) in list(enumerate(answers, 1))[::-1][:8])
     if len(steps) > 8:
-        note = f"The last 8 of {len(steps)} tries."
+        note = f"The last 8 of {len(steps)} tries. {note}"
     return (f"""<div class="card"><b>{SCENES[kind][0]}</b> {badge("Running", "amber") if running else badge("Finished")}
         <div style="margin:.7rem 0 .4rem;display:flex;gap:.4rem;flex-wrap:wrap">"""
             + "".join(badge(f"{n} \u00d7 {text}", colour) for (text, colour), n in counts.items()) + f"""</div>
@@ -116,4 +152,6 @@ def say(step) -> tuple[str, str, str]:
     action = f"Sends {rupees(e.amount_paisa)} to {name(e.payee)}"
     if step.code == 0:
         return action, "Never got that far", ""
+    if step.code in REFUSED:
+        return action, *REFUSED[step.code]
     return (action, *PAYMENTS.get(step.answer, (f"Answer {step.code}", "")))

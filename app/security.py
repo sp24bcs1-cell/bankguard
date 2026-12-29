@@ -30,10 +30,10 @@ DUMMY_HASH = hash_password(secrets.token_hex(16))
 
 
 # --- login tokens ------------------------------------------------------------
-def create_token(username: str, session_start: int | None = None) -> str:
+def create_token(username: str, session_start: float | None = None) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode({"sub": username, "exp": now + timedelta(minutes=TOKEN_MINUTES),
-                       "start": session_start or int(now.timestamp())}, SECRET_KEY, algorithm=ALGORITHM)
+                       "start": session_start or now.timestamp()}, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def read_token(token: str) -> dict | None:
