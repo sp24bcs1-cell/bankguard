@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from detection.engine import Engine, Ev, modified_z
-from detection.features import BEHAVIOURAL, IDENTIFIERS
+from detection.features import BEHAVIOURAL, GROUPS, IDENTIFIERS
 from detection.geo import distance_km
 from detection.risk import band, confidence, risk_score
 from detection.rules import RULES, evaluate_rules
@@ -11,7 +11,7 @@ from simulator.generate import simulate
 
 T0 = datetime(2026, 1, 1, 12)
 QUIET = {"account_failures_15m": 0, "ip_failed_accounts_10m": 0, "travel_kmh": 0, "new_device": False,
-         "new_country": False, "amount_z": 0, "new_payee": False}
+         "new_country": False, "amount_z": 0, "new_payee": False, "login_moved": 0}
 STRANGER = {"new_device": True, "new_country": True}
 
 
@@ -28,6 +28,8 @@ def ev(kind, minutes=0.0, user="alice", ip="10.0.0.1", device="phone", country="
     ("login_success", {"travel_kmh": 800} | STRANGER, []),
     ("login_success", {"travel_kmh": 3000} | STRANGER, ["impossible_travel"]),
     ("login_success", {"travel_kmh": 3000, "new_country": True}, []),  # a VPN on the customer's own phone
+    ("transfer_requested", {"login_moved": 1}, []),  # the phone left the Wi-Fi, or its browser was updated
+    ("transfer_requested", {"login_moved": 2}, ["session_hijacking"]),
     ("transfer_requested", {"amount_z": 9}, []),
     ("transfer_requested", {"amount_z": 3.5, "new_payee": True}, []),
     ("transfer_requested", {"amount_z": 3.6, "new_payee": True}, ["abnormal_transfer"]),
@@ -62,6 +64,22 @@ def test_unusual_amounts():
 def test_no_identifier_is_used_as_a_feature():
     produced = Engine().observe(ev("login_failed")).features
     assert set(produced) == set(BEHAVIOURAL) and not set(BEHAVIOURAL) & set(IDENTIFIERS)
+
+
+def test_every_feature_is_in_one_group():
+    assert sorted(f for group in GROUPS.values() for f in group) == sorted(BEHAVIOURAL)
+
+
+def test_a_copied_login_is_noticed():
+    e = Engine()
+    e.observe(ev("login_confirmed"))
+    pay = {"amount_paisa": 100, "payee": "bob"}
+    for change, moved in (({}, 0), ({"ip": "172.1.1.1"}, 1), ({"device": "laptop"}, 1),
+                          ({"ip": "172.1.1.1", "device": "laptop"}, 2)):
+        v = e.observe(ev("transfer_requested", 5, **pay, **change))
+        assert v.features["login_moved"] == moved and ("session_hijacking" in v.rules) == (moved == 2)
+    e.observe(ev("login_confirmed", 6, ip="172.1.1.1", device="laptop"))  # now that computer has a login of its own
+    assert e.observe(ev("transfer_requested", 45, ip="172.1.1.1", device="laptop", **pay)).features["login_moved"] == 0
 
 
 def test_distance():

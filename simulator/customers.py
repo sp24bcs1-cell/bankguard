@@ -5,7 +5,7 @@ evaluated, not a statistic about real customers. Awkward but honest customers ar
 purpose (forgotten passwords, new phones, trips, VPNs, one-off large payments, shared office IPs):
 without them, spotting attacks would be too easy and the results would mean nothing.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -141,3 +141,22 @@ def ordinary_activity(rng, customers, start: datetime, days: int) -> list[list[E
                     hour = float(rng.uniform(0, 24))
                 sessions.append(ordinary_session(rng, c, midnight + timedelta(hours=hour), day, names))
     return sessions
+
+
+def interruptions(rng, sessions: list[list[Ev]]) -> list[list[Ev]]:
+    """Honest people also change their address or device between the login and the payment.
+
+    3% leave the Wi-Fi, so the phone gets a new address. 0.3% start on one device and finish on another
+    one with the same login. Without them, every such change would be an attack, and catching a stolen
+    login would look far too easy. The shares are our own guess, there is no published number.
+    """
+    out = []
+    for events in sessions:
+        first = next((i for i, e in enumerate(events) if e.event_type == "transfer_requested"), None)
+        r = rng.random()
+        if first is None or r >= 0.033:
+            out.append(events)
+            continue
+        change = {"ip": random_ip(rng, 172)} | ({"device": random_device(rng)} if r < 0.003 else {})
+        out.append(events[:first] + [replace(e, **change) for e in events[first:]])
+    return out

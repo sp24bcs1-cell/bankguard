@@ -15,6 +15,7 @@ defaults of large vendors, regulators and NIST, which is what banks themselves s
 | Credential stuffing, T1110.004 | one IP fails on 10 accounts in 10 minutes | [Elastic detection rule](https://www.elastic.co/docs/reference/security/prebuilt-rules/rules/integrations/azure/credential_access_entra_id_brute_force_activity): 10 or more users within 600 seconds | Adapted. Elastic also expects several IPs, we count per IP |
 | Impossible travel, T1078 | faster than 805 km/h | [Okta default](https://help.okta.com/oie/en-us/Content/Topics/security/behavior-detection/type-behavior-detection.htm) (500 mph) | Yes |
 | | and the country **and** device are new | [Microsoft Defender](https://learn.microsoft.com/en-us/defender-cloud-apps/anomaly-detection-policy#impossible-travel) ignores VPNs and places the user often visits. [FFIEC 2021](https://www.fdic.gov/sites/default/files/2024-03/fil21055a.pdf) calls location or device checks ineffective when used alone | Adapted |
+| Stolen login, T1539 | a payment from a device **and** an address that never logged in | [Elastic detection rule](https://www.elastic.co/guide/en/security/8.19/multiple-device-token-hashes-for-single-okta-session.html): one login used by several devices and several addresses. [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) calls such a change a very good sign of a hijacked session | Adapted. Elastic waits for 4 devices, we act at the first payment |
 | Abnormal transfer, T1657 | modified z-score above 3.5 | [NIST e-Handbook, Iglewicz and Hoaglin](https://itl.nist.gov/div898/handbook/eda/section3/eda35h.htm) | Yes, on the logarithm of the amount |
 | | and the payee is new | [EU rules 2018/389, Article 18](https://www.legislation.gov.uk/eur/2018/389/article/18): abnormal spending pattern of the payer | Adapted. The new payee is our own second condition |
 
@@ -58,6 +59,7 @@ How often acting alone goes wrong was measured with the live model on three new 
 |---|---|---|
 | [EU rules 2018/389, Article 18](https://www.legislation.gov.uk/eur/2018/389/article/18) | spending pattern, payment history, location, device of the payer | `new_device`, `new_country`, `travel_kmh`, `unusual_hour`, `amount_ratio`, `amount_z`, `new_payee` |
 | [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators), rate limiting | IP address, location, timing of requests | `median_gap_s`, `ip_failed_accounts_1h`, `login_to_transfer_s` |
+| [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) | tie a login to the address and browser it came from | `login_moved` |
 | [FFIEC 2021](https://www.fdic.gov/sites/default/files/2024-03/fil21055a.pdf) | failed logins, number of transactions, changes in behaviour | `login_attempts`, `failed_share`, `accounts_tried`, `account_failures_24h`, `transfers` |
 
 ## Passwords and staff logins (`app/`)

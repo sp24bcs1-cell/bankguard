@@ -4,8 +4,9 @@
        strength = impact x confidence / 100
    Confidence is how often the rule was right in the TRAINING data (its precision). So a rule that
    often cries wolf counts for less, and this is measured, not guessed.
-2. The Random Forest adds its probability of an attack. The Isolation Forest is treated like a
-   rule with moderate impact, because "unusual" is not the same as "attack".
+2. Random Forest and Gradient Boosting add the average of their two probabilities of an attack, as one
+   opinion. The Isolation Forest is treated like a rule with moderate impact, because "unusual" is not
+   the same as "attack".
 3. All strengths are combined with "noisy OR": 1 - (1 - a)(1 - b)(1 - c)...
    One strong signal is enough, several medium ones add up, and it never passes 100.
    Weak spot: this assumes independent evidence, but rules and models see the same behaviour.
@@ -40,8 +41,8 @@ def rules_strength(rules, trust: dict | None = None) -> float:
     return combine(RULES[r]["impact"] / 100 * trust.get(r, UNKNOWN_CONFIDENCE) for r in rules)
 
 
-def ml_strength(rf_probability, anomaly, anomaly_confidence: float):
-    return combine([rf_probability, anomaly * ANOMALY_IMPACT / 100 * anomaly_confidence])
+def ml_strength(probability, anomaly, anomaly_confidence: float):
+    return combine([probability, anomaly * ANOMALY_IMPACT / 100 * anomaly_confidence])
 
 
 def risk_score(rules, ml: float | None, trust: dict | None = None) -> float:

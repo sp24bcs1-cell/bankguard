@@ -24,6 +24,7 @@ from detection.features import BEHAVIOURAL, IDENTIFIERS
 from detection.ml import Detector
 from detection.risk import MEDIUM, band, risk_score, rules_strength
 from detection.rules import RULES
+from simulator.attacks import HELD_OUT
 
 FOLDS, REPEATS = 5, 5
 MAIN_DETECTORS = ["Rules only", "ML only", "Hybrid"]
@@ -55,7 +56,7 @@ def all_scores(train: pd.DataFrame, test: pd.DataFrame, seed: int) -> dict:
     """Fit on train only, then return {detector: (score 0..1 for each test row, threshold)}."""
     y = train["label"].to_numpy()
     model = Detector(BEHAVIOURAL, seed).fit(train, y).learn_trust(train["rules"], y)
-    forest, anomaly = model.parts(test)
+    alone = model.parts(test)
     ml = model.score(test)
     fired = [[r for r in text.split("|") if r] for text in test["rules"]]
     hybrid = np.array([risk_score(r, m, model.trust) for r, m in zip(fired, ml)]) / 100
@@ -66,8 +67,9 @@ def all_scores(train: pd.DataFrame, test: pd.DataFrame, seed: int) -> dict:
         "Rules only": (np.array([rules_strength(r, model.trust) for r in fired]), act),
         "ML only": (ml, act),
         "Hybrid": (hybrid, act),
-        "Random Forest alone": (forest, 0.5),
-        "Isolation Forest alone": (anomaly, 1e-9),
+        "Random Forest alone": (alone["Random Forest"], 0.5),
+        "Gradient Boosting alone": (alone["Gradient Boosting"], 0.5),
+        "Isolation Forest alone": (alone["Isolation Forest"], 1e-9),
         "Leaky RF (behaviour + identifiers)": (leaky, 0.5),
         "Identifiers-only RF": (ids, 0.5),
     }
@@ -83,6 +85,23 @@ def metrics(y, score, threshold) -> dict:
         "false_positive_rate": float(pred[y == 0].mean()) if (y == 0).any() else np.nan,
         "pr_auc": average_precision_score(y, score) if 0 < y.sum() < len(y) else np.nan,
     }
+
+
+def by_variant(unseen: pd.DataFrame, scores: dict) -> pd.DataFrame:
+    """One row per held-out attack and detector, plus the plain average of the three attacks.
+
+    Averaged like this because the two stuffing attacks have hundreds of sessions and the split transfers
+    only 40. In one big pot, nobody would notice if all 40 were missed.
+    """
+    rows = []
+    for variant in HELD_OUT:
+        mask = unseen["attack_type"].isin(["normal", variant]).to_numpy()
+        y = unseen.loc[mask, "label"].to_numpy()
+        rows += [{"variant": variant, "detector": n, "attacks": int(y.sum()), **metrics(y, s[mask], t)}
+                 for n, (s, t) in scores.items()]
+    table = pd.DataFrame(rows)
+    mean = table.drop(columns="variant").groupby("detector", sort=False).mean().reset_index()
+    return pd.concat([table, mean.assign(variant="average")], ignore_index=True)
 
 
 def one_fold(df, train_idx, test_idx, repeat, fold):
@@ -138,7 +157,7 @@ def main():
     y = main_df["label"].to_numpy()
     summary = {"sessions_main": len(main_df), "attacks_main": int(y.sum()),
                "attack_share_main": float(y.mean()), "sessions_unseen": len(unseen),
-               "attacks_unseen": int(unseen["label"].sum())}
+               "attacks_unseen": unseen.loc[unseen["label"] == 1, "attack_type"].value_counts().to_dict()}
 
     rule_precision(main_df).to_csv(out / "rule_precision.csv", index=False)
 
@@ -183,14 +202,13 @@ def main():
     pd.DataFrame(rows).to_csv(out / "time_split.csv", index=False)
     summary["h3"] = {"train": len(early), "test": len(late), "test_attacks": int(late["label"].sum())}
 
-    # --- unseen variant (H4): train on the whole main period --------------------------------
+    # --- unseen variants (H4): train on the whole main period -------------------------------
     scores = all_scores(main_df, unseen, seed=0)
-    rows = [{"detector": n, **metrics(unseen["label"].to_numpy(), s, t)}
-            for n, (s, t) in scores.items()]
-    pd.DataFrame(rows).to_csv(out / "unseen_variant.csv", index=False)
+    variants = by_variant(unseen, scores)
+    variants.to_csv(out / "unseen_variant.csv", index=False)
 
-    # Exploratory, added after seeing the H4 result: which held-out attempts are missed?
-    held = (unseen["label"] == 1).to_numpy()
+    # Exploratory, added after seeing the first H4 result: which held-out logins are missed?
+    held = unseen["attack_type"].str.endswith("stuffing").to_numpy()
     groups = {"existing customers": held & (unseen["real_account"] == 1).to_numpy(),
               "made-up usernames": held & (unseen["real_account"] == 0).to_numpy()}
     rows = [{"detector": n, "target": g, "sessions": int(mask.sum()),
@@ -202,11 +220,12 @@ def main():
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     pd.set_option("display.width", 200, "display.max_columns", 30, "display.float_format", "{:.3f}".format)
     show = ["precision", "recall", "f1_attack", "weighted_f1", "macro_f1", "false_positive_rate", "pr_auc"]
-    print("REPEATED CV (mean of 25 folds)\n", table[[f"{m}_mean" for m in show]])
-    print("\nSHARE FLAGGED BY ATTACK TYPE\n", by_type)
-    for name in ("time_split", "unseen_variant"):
-        print(f"\n{name.upper()}\n", pd.read_csv(out / f"{name}.csv").set_index("detector")[show])
-    print("\nHELD-OUT ATTACK BY TARGET\n", breakdown.pivot(index="detector", columns="target", values="recall"))
+    print("REPEATED CV (mean of 25 folds)\n", table[[f"{m}_mean" for m in show]].to_string())
+    print("\nSHARE FLAGGED BY ATTACK TYPE\n", by_type.to_string())
+    print("\nTIME SPLIT\n", pd.read_csv(out / "time_split.csv").set_index("detector")[show].to_string())
+    print("\nHELD-OUT ATTACKS, RECALL\n", variants.pivot(index="detector", columns="variant", values="recall").to_string())
+    print("\nHELD-OUT ATTACKS, AVERAGE\n", variants[variants["variant"] == "average"].set_index("detector")[show].to_string())
+    print("\nHELD-OUT LOGINS BY TARGET\n", breakdown.pivot(index="detector", columns="target", values="recall"))
     print("\nHYBRID RESPONSE BANDS\n", bands)
     print("\nRULE PRECISION\n", rule_precision(main_df).to_string(index=False))
     print("\n", json.dumps(summary, indent=2))

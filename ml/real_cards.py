@@ -1,11 +1,11 @@
-"""Tests the two models and the ML part of the score on REAL card payments: python -m ml.real_cards
+"""Tests the three models and the ML part of the score on REAL card payments: python -m ml.real_cards
 
 Source: 284,807 payments by European cardholders over two days in September 2013, 492 of them
 fraud, published by the Machine Learning Group of ULB with Worldline (Dal Pozzolo et al.). The
 file (150 MB) is downloaded once from Google's public copy.
 
 The bank hid what the columns mean, so our rules and features cannot be used here. What this does
-test: do the same two models, with the same settings and the same limit of 40, work on real fraud?
+test: do the same three models, with the same settings and the same limit of 40, work on real fraud?
 """
 import hashlib
 from pathlib import Path
@@ -38,10 +38,12 @@ def download():
 
 def score(train, test, seed) -> list[dict]:
     model = Detector(COLUMNS, seed, n_jobs=-1).fit(train, train["Class"])
-    forest, anomaly = model.parts(test)
+    alone = model.parts(test)
     y = test["Class"].to_numpy()
     return [{"detector": name, **metrics(y, s, limit)} for name, s, limit in (
-        ("Random Forest alone", forest, 0.5), ("Isolation Forest alone", anomaly, 1e-9),
+        ("Random Forest alone", alone["Random Forest"], 0.5),
+        ("Gradient Boosting alone", alone["Gradient Boosting"], 0.5),
+        ("Isolation Forest alone", alone["Isolation Forest"], 1e-9),
         ("ML part of BankGuard", model.score(test), MEDIUM / 100))]
 
 

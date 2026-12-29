@@ -2,8 +2,8 @@
 
 Timeline (45 days):
   days  1-7    warm-up, only normal customers. Builds each customer's history, not used as data.
-  days  8-35   main period: normal customers + the 4 known attacks. Used for training and testing.
-  days 36-45   unseen period: normal customers + ONLY the held-out attack. Never trained on.
+  days  8-35   main period: normal customers + the 5 known attacks. Used for training and testing.
+  days 36-45   unseen period: normal customers + ONLY the 3 held-out attacks. Never trained on.
 
 One row = one client session. A session is labelled 1 when it belongs to an attack campaign.
 """
@@ -16,13 +16,17 @@ import pandas as pd
 
 from detection.engine import SCORED, Engine
 from .attacks import HELD_OUT, MANY_VICTIMS, ONE_VICTIM
-from .customers import make_customers, ordinary_activity
+from .customers import interruptions, make_customers, ordinary_activity
 
 START = datetime(2026, 11, 1)
 WARM_UP, MAIN, UNSEEN = 7, 28, 10
 CAMPAIGNS = {"brute_force": 60, "credential_stuffing": 45, "impossible_travel": 80,
              "fraudulent_transfer": 80}
-HELD_OUT_CAMPAIGNS = 4
+HELD_OUT_CAMPAIGNS = {"low_and_slow_stuffing": 4}
+# Added later. They use their own random numbers, so everything above stays exactly as it was and old and
+# new results can be compared.
+LATER_CAMPAIGNS = {"session_hijacking": 80}
+LATER_HELD_OUT = {"rotating_address_stuffing": 4, "split_transfers": 40}
 
 
 def simulate(seed: int, n_customers: int = 300):
@@ -31,14 +35,15 @@ def simulate(seed: int, n_customers: int = 300):
     days = WARM_UP + MAIN + UNSEEN
     customers = make_customers(rng, n_customers, days)
     names = [c.username for c in customers]
-    normal = ordinary_activity(rng, customers, START, days)
+    later = np.random.default_rng([seed, 1])
+    normal = interruptions(later, ordinary_activity(rng, customers, START, days))
     log = [(e, "", "") for session in normal for e in session]
 
     # Impossible travel only makes sense shortly after the real customer logged in.
     logins = [s[-1] for s in normal if s[-1].event_type != "login_failed"]
     by_name = {c.username: c for c in customers}
 
-    def moment(first_day, n_days):
+    def moment(first_day, n_days, rng=rng):
         return START + timedelta(days=first_day + float(rng.uniform(0, n_days - 0.5)))
 
     def add(kind, i, events):
@@ -57,10 +62,23 @@ def simulate(seed: int, n_customers: int = 300):
                 anchor = recent[rng.integers(len(recent))]
                 victim, t = by_name[anchor.username], anchor.timestamp
             add(kind, i, ONE_VICTIM[kind](rng, victim, t, names))
-    for kind, attack in HELD_OUT.items():
-        for i in range(HELD_OUT_CAMPAIGNS):
-            add(kind, i, attack(rng, list(rng.permutation(customers)),
-                                moment(WARM_UP + MAIN, UNSEEN - 1.5), names))
+    for kind, count in HELD_OUT_CAMPAIGNS.items():
+        for i in range(count):
+            add(kind, i, HELD_OUT[kind](rng, list(rng.permutation(customers)),
+                                        moment(WARM_UP + MAIN, UNSEEN - 1.5), names))
+
+    # A login can only be copied after the customer logged in.
+    homes = [e for session in normal for e in session if e.event_type == "login_confirmed"
+             and START + timedelta(days=WARM_UP) <= e.timestamp < START + timedelta(days=WARM_UP + MAIN - 0.5)]
+    for kind, count in LATER_CAMPAIGNS.items():
+        for i in range(count):
+            home = homes[later.integers(len(homes))]
+            add(kind, i, ONE_VICTIM[kind](later, by_name[home.username], home.timestamp, names, home))
+    for kind, count in LATER_HELD_OUT.items():
+        for i in range(count):
+            target = (list(later.permutation(customers)) if kind != "split_transfers"
+                      else customers[later.integers(n_customers)])
+            add(kind, i, HELD_OUT[kind](later, target, moment(WARM_UP + MAIN, UNSEEN - 1.5, later), names))
     log.sort(key=lambda x: x[0].timestamp)  # stable: request stays before its confirmation
     return log
 

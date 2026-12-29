@@ -19,6 +19,7 @@ from .rules import evaluate_rules
 SESSION_GAP = timedelta(minutes=30)
 SCORED = {"login_failed", "login_success", "transfer_requested"}
 NO_VALUE_SECONDS = 1800.0  # "never happened in this session" = the session gap
+LOGIN_LIFE = timedelta(hours=8)  # no login token lives longer than this (SESSION_HOURS in app/security.py)
 MIN_HISTORY = 5            # fewer past logins or transfers than this: no opinion on what is usual
 
 
@@ -57,6 +58,7 @@ class Account:
     countries: deque = field(default_factory=lambda: deque(maxlen=10))
     login_hours: list = field(default_factory=list)
     last_login: tuple | None = None                      # (time, country)
+    logged_in: dict = field(default_factory=dict)        # (device, address) -> time of its last login
     amounts: list = field(default_factory=list)
     payees: set = field(default_factory=set)
     failures: deque = field(default_factory=deque)       # times of failed logins, last 24 h
@@ -123,6 +125,8 @@ class Engine:
             a.countries.append(e.country)
             a.login_hours = (a.login_hours + [e.timestamp.hour])[-60:]
             a.last_login = (e.timestamp, e.country)
+            a.logged_in = {k: t for k, t in a.logged_in.items() if e.timestamp - t <= LOGIN_LIFE}
+            a.logged_in[e.device, e.ip] = e.timestamp
         elif e.event_type == "transfer_completed":
             a = self.accounts[e.username]
             a.amounts = (a.amounts + [e.amount_paisa])[-60:]
@@ -146,7 +150,7 @@ class Engine:
         sig = {"account_failures_15m": 0, "ip_failed_accounts_10m": 0, "travel_kmh": 0.0,
                "new_device": bool(a.devices) and e.device not in a.devices,
                "new_country": bool(a.countries) and e.country not in a.countries,
-               "amount_ratio": 0.0, "amount_z": 0.0, "new_payee": False}
+               "amount_ratio": 0.0, "amount_z": 0.0, "new_payee": False, "login_moved": 0}
 
         def raise_peak(name, value):
             s.peak[name] = max(s.peak[name], float(value))
@@ -193,6 +197,11 @@ class Engine:
             raise_peak("amount_ratio", sig["amount_ratio"])
             raise_peak("amount_z", sig["amount_z"])
             raise_peak("new_payee", sig["new_payee"])
+            # Every payment needs a login. How different is the closest one? 0 = same device and address,
+            # 1 = one of them changed, 2 = both. Then somebody else may be using a copy of that login.
+            open_logins = [k for k, t in a.logged_in.items() if now - t <= LOGIN_LIFE]
+            sig["login_moved"] = min(((d != e.device) + (ip != e.ip) for d, ip in open_logins), default=0)
+            raise_peak("login_moved", sig["login_moved"])
             if s.login_time:
                 s.login_to_transfer = min(s.login_to_transfer, (now - s.login_time).total_seconds())
         return sig
@@ -216,6 +225,7 @@ class Engine:
             "amount_z": s.peak["amount_z"],
             "new_payee": s.peak["new_payee"],
             "login_to_transfer_s": s.login_to_transfer,
+            "login_moved": s.peak["login_moved"],
         }
 
     def _cleanup(self, now: datetime):

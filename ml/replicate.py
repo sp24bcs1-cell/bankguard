@@ -3,7 +3,7 @@
 The 25 cross-validation scores share training data, so they are not independent and their p-value
 is only indicative. Here every world has new customers, new attackers and new data, so the ten
 scores ARE independent. In each world: train on the first 70% of the main period, test on the
-rest (known attacks) and on the unseen period (held-out attack).
+rest (known attacks) and on the unseen period (average of the three held-out attacks).
 """
 from pathlib import Path
 
@@ -12,7 +12,7 @@ from joblib import Parallel, delayed
 from scipy.stats import wilcoxon
 
 from simulator.generate import build_sessions, simulate
-from .evaluate import MAIN_DETECTORS, all_scores, metrics
+from .evaluate import MAIN_DETECTORS, all_scores, by_variant, metrics
 
 SEEDS = range(201, 211)
 
@@ -23,12 +23,10 @@ def one_world(seed: int) -> list[dict]:
     cut = main["start"].min() + 0.7 * (main["start"].max() - main["start"].min())
     early, late = main[main["start"] < cut], main[main["start"] >= cut]
     late = late[~late["group"].isin(early["group"])]
-    rows = []
-    for test_name, test in (("known attacks", late), ("held-out attack", unseen)):
-        for name, (score, thr) in all_scores(early, test, seed).items():
-            rows.append({"seed": seed, "test": test_name, "detector": name,
-                         **metrics(test["label"].to_numpy(), score, thr)})
-    return rows
+    rows = [{"seed": seed, "test": "known attacks", "detector": name, **metrics(late["label"].to_numpy(), score, thr)}
+            for name, (score, thr) in all_scores(early, late, seed).items()]
+    new = by_variant(unseen, all_scores(early, unseen, seed)).rename(columns={"variant": "test"}).drop(columns="attacks")
+    return rows + new.replace({"test": {"average": "held-out attacks"}}).assign(seed=seed).to_dict("records")
 
 
 def main():
@@ -40,7 +38,7 @@ def main():
     cols = ["precision", "recall", "f1_attack", "weighted_f1", "false_positive_rate"]
     print(df.groupby(["test", "detector"], sort=False)[cols].agg(["mean", "std"]).round(3).to_string())
     tests = []
-    for test_name, part in df.groupby("test", sort=False):
+    for test_name, part in df[df["test"].isin(["known attacks", "held-out attacks"])].groupby("test", sort=False):
         wide = part.pivot(index="seed", columns="detector", values="f1_attack")
         for other in MAIN_DETECTORS[:2]:
             diff = wide["Hybrid"] - wide[other]

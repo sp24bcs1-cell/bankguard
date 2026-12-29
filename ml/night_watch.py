@@ -14,6 +14,7 @@ from joblib import Parallel, delayed
 from detection import ml
 from detection.engine import Engine
 from detection.risk import CRITICAL, HIGH, MEDIUM, risk_score
+from simulator.attacks import HELD_OUT
 from simulator.generate import MAIN, START, WARM_UP, simulate
 
 SEEDS = (301, 302, 303)
@@ -36,12 +37,12 @@ def one_bank(seed: int) -> pd.DataFrame:
 def main():
     df = pd.concat(Parallel(n_jobs=-1)(delayed(one_bank)(s) for s in SEEDS))
     # A visit counts as an attack if any of its steps was part of one.
-    df["group"] = df["kind"].map({"normal": "honest visits", "low_and_slow_stuffing": "new kind of attack"}).fillna("known attacks")
+    df["group"] = df["kind"].map({"normal": "honest visits"} | dict.fromkeys(HELD_OUT, "new kinds of attack")).fillna("known attacks")
     visits = df.sort_values("kind", key=lambda k: k == "normal").groupby("visit").agg(
         group=("group", "first"), kind=("kind", "first"), customer=("customer", "first"), risk=("risk", "max"))
     rows = [{"who": name, "visits": len(v), "ask_for_a_code": (v["risk"] >= MEDIUM).mean(),
              "hold_the_money": (v["risk"] >= HIGH).mean(), "shut_out": (v["risk"] >= CRITICAL).mean()}
-            for name, v in [*visits.groupby("group"), *visits[visits["group"] == "known attacks"].groupby("kind")]]
+            for name, v in [*visits.groupby("group"), *visits[visits["group"] != "honest visits"].groupby("kind")]]
     table = pd.DataFrame(rows)
     table.to_csv("results/night_watch.csv", index=False)
     print(table.round(4).to_string(index=False))

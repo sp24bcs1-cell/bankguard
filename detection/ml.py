@@ -1,16 +1,22 @@
-"""The two models behind one small interface."""
+"""The three models behind one small interface.
+
+Random Forest and Gradient Boosting both learn from sessions marked as attack or normal, so they answer
+the same question: how much does this look like an attack? Their average counts as ONE opinion. Counting
+them as two independent signs would make every shared mistake look twice as certain. The Isolation Forest
+answers another question (how unusual is this?), so it is combined with that average as a second sign.
+"""
 from pathlib import Path
 
 import joblib
 import numpy as np
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, IsolationForest, RandomForestClassifier
 
 from .features import BEHAVIOURAL
 from .risk import confidence, ml_strength, risk_score
 from .rules import RULES
 
 MODEL_PATH = Path("models/detector.joblib")
-VERSION = 2  # 2: also learned from real login behaviour. An older saved model is trained again.
+VERSION = 3  # 2: also learned from real login behaviour. 3: Gradient Boosting and stolen logins. An older saved model is trained again.
 
 
 class Detector:
@@ -20,6 +26,8 @@ class Detector:
         # min_samples_leaf: a leaf must hold 3 sessions, so single odd sessions are not memorised.
         self.rf = RandomForestClassifier(n_estimators=200, min_samples_leaf=3, n_jobs=n_jobs,
                                          class_weight="balanced", random_state=seed)
+        # The library's own settings. early_stopping would test itself on parts of the same attack campaigns.
+        self.boost = HistGradientBoostingClassifier(class_weight="balanced", early_stopping=False, random_state=seed)
         self.iforest = IsolationForest(n_estimators=200, random_state=seed, n_jobs=n_jobs)
         self.trust: dict = {}  # rule name -> confidence, filled by learn_trust
 
@@ -27,6 +35,7 @@ class Detector:
         """weight: how much each session counts. usual: the sessions that show the Isolation Forest what is ordinary."""
         X, y = X[self.columns].to_numpy(float), np.asarray(y)
         self.rf.fit(X, y, weight)
+        self.boost.fit(X, y, weight)
         usual = np.ones(len(X), bool) if usual is None else np.asarray(usual)
         X, y = X[usual], y[usual]
         self.iforest.fit(X)  # no labels: it only learns what most sessions look like
@@ -54,16 +63,20 @@ class Detector:
         rank = np.searchsorted(self.train_scores, self.iforest.score_samples(X)) / len(self.train_scores)
         return np.clip((0.05 - rank) / 0.05, 0, 1)
 
-    def parts(self, X):
+    def parts(self, X) -> dict:
+        """What each model says about every session, from 0 to 1."""
         X = X[self.columns].to_numpy(float)
-        return self.rf.predict_proba(X)[:, 1], self.anomaly(X)
+        return {"Random Forest": self.rf.predict_proba(X)[:, 1], "Gradient Boosting": self.boost.predict_proba(X)[:, 1],
+                "Isolation Forest": self.anomaly(X)}
 
     def score(self, X) -> np.ndarray:
-        return ml_strength(*self.parts(X), self.anomaly_confidence)
+        forest, boost, anomaly = self.parts(X).values()
+        return ml_strength((forest + boost) / 2, anomaly, self.anomaly_confidence)
 
     def score_one(self, features: dict) -> float:
         x = np.array([[features[c] for c in self.columns]], dtype=float)
-        return float(ml_strength(self.rf.predict_proba(x)[0, 1], self.anomaly(x)[0], self.anomaly_confidence))
+        probability = (self.rf.predict_proba(x)[0, 1] + self.boost.predict_proba(x)[0, 1]) / 2
+        return float(ml_strength(probability, self.anomaly(x)[0], self.anomaly_confidence))
 
 
 def save(detector: Detector, path: Path = MODEL_PATH):

@@ -1,8 +1,8 @@
 """Attack behaviour. Each function returns the events of ONE attack campaign.
 
 Every attack comes in loud and quiet versions, because a detector that only meets loud attackers
-looks better than it is. `low_and_slow_stuffing` is the held-out variant: it is never used for
-training and only appears in the final test.
+looks better than it is. The three HELD_OUT attacks at the end are never used for training and only
+appear in the final test.
 
 Only for this project's own mock API and synthetic data.
 """
@@ -93,6 +93,17 @@ def fraudulent_transfer(rng, victim, t, names):
     return out + _steal(rng, victim, t, ip, device, country, names, *((1.2, 4) if quiet else (4, 25)))
 
 
+def session_hijacking(rng, victim, t, names, home=None):
+    """A copied login token, used without ever logging in (T1539). t = when the customer logged in, and
+    home = the login itself. The bank sees a payment, and no login before it on that device."""
+    ip, country = _source(rng, victim.country)
+    quiet = rng.random() < 0.4
+    # Careful thieves also copy the name of the customer's device, so only the address is different.
+    device = (home.device if home else victim.devices[0]) if quiet else random_device(rng)
+    t += timedelta(minutes=float(rng.uniform(0.5, 12)))  # a token of this bank dies after 15 minutes
+    return _steal(rng, victim, t, ip, device, country, names, *((1.2, 4) if quiet else (4, 25)))
+
+
 def low_and_slow_stuffing(rng, victims, t, names):
     """HELD OUT. Stuffing with a new IP and device for every try, many minutes apart."""
     out = []
@@ -108,7 +119,41 @@ def low_and_slow_stuffing(rng, victims, t, names):
     return out
 
 
+def rotating_address_stuffing(rng, victims, t, names):
+    """HELD OUT. Fast stuffing through thousands of hijacked home connections: a new address for every try,
+    but always the same tool on the attacker's side."""
+    device, out = random_device(rng), []
+    for v in victims[: int(rng.integers(40, 90))]:
+        country = "PK" if rng.random() < 0.5 else str(rng.choice(ABROAD))
+        ip = random_ip(rng, 172)
+        name = v.username if rng.random() < 0.6 else f"leak{rng.integers(0, 10**6):06d}"
+        hit = name == v.username and rng.random() < 0.03
+        out.append(Ev(t, "login_success" if hit else "login_failed", name, ip, device, country))
+        if hit:
+            out.append(Ev(t, "login_confirmed", name, ip, device, country))
+        t += timedelta(seconds=float(rng.uniform(0.5, 8)))
+    return out
+
+
+def split_transfers(rng, victim, t, names):
+    """HELD OUT. The stolen amount is cut into many ordinary-looking payments to one helper."""
+    if rng.random() < 0.25:  # malware on the customer's own phone, as in fraudulent_transfer
+        ip, device, country = victim.home_ip, victim.devices[0], victim.country
+    else:
+        ip, country = _source(rng, victim.country)
+        device = random_device(rng)
+    out = [Ev(t, k, victim.username, ip, device, country) for k in ("login_success", "login_confirmed")]
+    mule = str(rng.choice([n for n in names if n != victim.username]))
+    for _ in range(int(rng.integers(5, 11))):
+        t += timedelta(seconds=float(rng.uniform(10, 90)))
+        paisa = max(int(round(victim.usual_amount * float(rng.uniform(0.6, 1.4)), -1)) * 100, 10_000)
+        out += [Ev(t, k, victim.username, ip, device, country, paisa, mule)
+                for k in ("transfer_requested", "transfer_completed")]
+    return out
+
+
 ONE_VICTIM = {"brute_force": brute_force, "impossible_travel": impossible_travel,
-              "fraudulent_transfer": fraudulent_transfer}
+              "fraudulent_transfer": fraudulent_transfer, "session_hijacking": session_hijacking}
 MANY_VICTIMS = {"credential_stuffing": credential_stuffing}
-HELD_OUT = {"low_and_slow_stuffing": low_and_slow_stuffing}
+HELD_OUT = {"low_and_slow_stuffing": low_and_slow_stuffing, "rotating_address_stuffing": rotating_address_stuffing,
+            "split_transfers": split_transfers}

@@ -31,6 +31,7 @@ from detection.engine import NO_VALUE_SECONDS
 from detection.features import BEHAVIOURAL, TRANSFER
 from detection.ml import Detector
 from detection.risk import CRITICAL, HIGH, MEDIUM, risk_score
+from simulator.attacks import HELD_OUT
 from .evaluate import load_sessions
 
 REAL = Path("data/real_logins.csv.gz")
@@ -70,9 +71,10 @@ def train(kind: str, simulated: pd.DataFrame, real: pd.DataFrame, seed: int = 0,
     else:
         # The weights already balance attacks against normal sessions, in both worlds.
         model.rf.set_params(class_weight=None)
+        model.boost.set_params(class_weight=None)
         both, weight, usual = join(simulated, real, seed)
         model.fit(both, both["label"], weight, usual)
-    # How far to trust each rule comes from the simulated bank, the only world where all four can fire.
+    # How far to trust each rule comes from the simulated bank, the only world where all five can fire.
     return model.learn_trust(simulated["rules"], simulated["label"])
 
 
@@ -97,12 +99,14 @@ def one_fold(simulated, real, held_out, split_s, split_r, seed):
     for kind in ("our simulator", "real logins", "both"):
         model = train(kind, simulated.iloc[s_train], real.iloc[r_train], seed)
         for world, test in (("simulated bank", simulated.iloc[s_test]), ("real logins", real.iloc[r_test]),
-                            ("held-out attack", held_out)):
+                            ("held-out attacks", held_out)):
             risk = risks(model, test)
             row = {"trained_on": kind, "tested_on": world, **measure(test["label"], risk)}
-            if world == "simulated bank":
-                caught = pd.Series(risk >= MEDIUM).groupby(test["attack_type"].to_numpy()).mean()
-                row |= {f"caught_{k}": v for k, v in caught.items() if k != "normal"}
+            if world != "real logins":
+                caught = pd.Series(risk >= MEDIUM).groupby(test["attack_type"].to_numpy()).mean().drop("normal")
+                row |= {f"caught_{k}": v for k, v in caught.items()}
+            if world == "held-out attacks":  # the three new attacks count the same, however many sessions they have
+                row["recall"] = caught[list(HELD_OUT)].mean()
             out.append(row)
     return out
 
