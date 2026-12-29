@@ -5,7 +5,7 @@ import jwt
 import pytest
 from pydantic import ValidationError
 
-from app import config, models, security
+from app import config, models, otp, security
 from app.database import SessionLocal
 from app.schemas import StaffIn
 from .conftest import PASSWORD
@@ -110,6 +110,15 @@ def test_fake_client_headers_only_work_in_simulation_mode(client, monkeypatch):
     with SessionLocal() as db:
         event = db.query(models.Event).one()
     assert event.ip != "1.2.3.4" and event.country == ""
+
+
+def test_codes_are_only_shown_in_simulation_mode(monkeypatch, capsys):
+    otp.send_code("alice", "123456")
+    assert "123456" in capsys.readouterr().out
+    monkeypatch.setattr(config, "SIMULATION_MODE", False)
+    otp.send_code("alice", "123456")
+    shown = capsys.readouterr().out
+    assert "123456" not in shown and "SIMULATION_MODE" in shown
 
 
 def test_risky_login_needs_a_code(client, codes, force_risk):

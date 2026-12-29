@@ -28,7 +28,7 @@ use your own output in the paper.
 
 | Check | Command | Result |
 |---|---|---|
-| Automated tests | `python -m pytest -q` | 104 passed |
+| Automated tests | `python -m pytest -q` | 105 passed |
 | Static analysis | `bandit -q -r app detection simulator ml web dashboard.py launcher.py` | no open findings, 9 false alarms marked in the code |
 | Known vulnerabilities | `pip-audit -l` | 1 finding, see below |
 | Live attacks | `python -m simulator.security_check` | 8 of 8 passed |

@@ -4,6 +4,7 @@ python launcher.py          start the bank and the dashboard, then open the brow
 python launcher.py server   start only the bank
 python launcher.py reset    delete all cases and make a fresh month of demo history
 """
+import os
 import secrets
 import subprocess  # nosec B404 (only starts this project's own programs)
 import sys
@@ -105,7 +106,12 @@ def start(only_bank: bool):
         if not bank_is_up():
             print("Starting the bank...")
             prepare()
-            running.append(subprocess.Popen(python(*SERVE_BANK), cwd=ROOT))  # nosec B603 (fixed command)
+            # This file only ever starts the demo, on this computer. Without simulation mode the one-time codes
+            # would not be shown and nobody could sign in, so do not depend on the .env file for it.
+            if os.getenv("SIMULATION_MODE") != "1":
+                print("Note: .env has no line SIMULATION_MODE=1. The demo turns it on by itself.")
+            demo = {**os.environ, "SIMULATION_MODE": "1"}
+            running.append(subprocess.Popen(python(*SERVE_BANK), cwd=ROOT, env=demo))  # nosec B603 (fixed command)
             wait_until(bank_is_up, running[-1], "The bank")
         if not only_bank:
             print("Starting the dashboard...")

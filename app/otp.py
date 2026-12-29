@@ -15,6 +15,8 @@ def send_code(username: str, code: str):
     """There is no SMS provider in this project, so the 'phone' is the server's own window."""
     if config.SIMULATION_MODE:
         print(f"[SMS to {username}] Your BankGuard code is {code}", flush=True)
+    else:  # never show the code itself here
+        print("A one-time code was made but cannot be delivered: SIMULATION_MODE is not 1 in .env", flush=True)
 
 
 def create(db: Session, username: str, purpose: str, transfer_id: int | None = None) -> str:
