@@ -21,7 +21,8 @@ applies to systems that handle card data, and BankGuard has none.
 | Evidence file with exact times, ports and a fingerprint | 12.10.1 | RS.AN-07 incident data is collected, its integrity preserved | Partly. The fingerprint shows changes made after the download, not changes in the database |
 | Contact for the authorities | 12.10.1 | RS.CO-02 stakeholders are notified | **No.** It names the helpline, but a person has to report |
 | Incident report | 12.10.1 | RS.AN-03 | Draft only, a human checks it |
-| Input checks, parameterised queries, Bandit | 6.2.4 techniques against common software attacks | PR.PS-06 | Yes |
+| Input checks and cleaning, parameterised queries, Bandit | 6.2.4 techniques against common software attacks | PR.PS-06 | Yes |
+| Limits for every request, protection against floods | not a PCI DSS topic, which protects card data and not opening hours | PR.IR-04 enough capacity to stay available, DE.CM-01 network services are monitored | Partly. It handles floods that reach the server, not those that fill the internet line |
 | pip-audit | 6.3.1 find known weaknesses, 6.3.3 install critical patches within a month | ID.RA-01 | Yes, run by hand |
 
 **Customers are different.** PCI DSS says Requirement 8 does not apply to accounts used by consumers.
@@ -38,7 +39,7 @@ through a summary tool, so open the originals before you quote them.
 | More proof when the risk score is higher, transactions or accounts stopped in time | [BPRD Circular No. 04 of 2023, Annex](https://www.sbp.org.pk/bprd/2023/C4-Annex.pdf), section D |
 | Online payments are watched day and night | [PSD Circular No. 09 of 2018](https://www.sbp.org.pk/circulars/psd-circular-no-09-of-2018) |
 
-## How the numbers were checked (27 December 2026, the RS numbers again on 29 December)
+## How the numbers were checked (27 December 2026, the RS numbers again on 29 December, PR.IR-04 and DE.CM-01 on 31 December)
 
 | Numbers | Official document used |
 |---|---|

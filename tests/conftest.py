@@ -12,7 +12,7 @@ import bcrypt  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import main, models, monitor, otp, security  # noqa: E402
+from app import main, models, monitor, otp, security, shield  # noqa: E402
 from app.database import Base, SessionLocal, engine  # noqa: E402
 from simulator import live_attack, seed_demo  # noqa: E402
 
@@ -25,9 +25,9 @@ def client(monkeypatch):
     real_gensalt = bcrypt.gensalt
     monkeypatch.setattr(bcrypt, "gensalt", lambda: real_gensalt(rounds=4))
     monkeypatch.setattr(monitor.ml, "load", lambda: None)
-    for limiter in (security.login_per_account, security.login_per_ip, security.register_per_ip,
-                    security.transfer_per_user):
+    for limiter in security.ALL_LIMITS:
         limiter.hits.clear()
+    shield.shield.reset()
     Base.metadata.drop_all(engine)
     with TestClient(main.app) as c:
         yield c

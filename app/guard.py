@@ -69,15 +69,16 @@ def sweep(db: Session) -> list[int]:
 class Watch(Thread):
     """Calls sweep() every few seconds for as long as the bank runs."""
 
-    def __init__(self):
+    def __init__(self, *also):
         super().__init__(daemon=True, name="guard")
-        self.stopping = Signal()
+        self.stopping, self.jobs = Signal(), [sweep, *also]
 
     def run(self):
         while not self.stopping.wait(CHECK_EVERY):
             try:
                 with SessionLocal() as db:
-                    sweep(db)
+                    for job in self.jobs:
+                        job(db)
             except Exception as error:  # one failed round must not leave the bank unguarded
                 print(f"[Guard] {type(error).__name__}, trying again", flush=True)
 

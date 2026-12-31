@@ -7,7 +7,7 @@ import numpy as np
 import streamlit as st
 
 from detection.risk import CRITICAL
-from simulator import live_attack
+from simulator import flood, live_attack
 from .bank import API as BANK, api, still_working
 from .style import badge, bullets, header
 from .words import ALONE, ATTACKS, headline, money, name, rupees, shut_out
@@ -49,13 +49,19 @@ def page():
             st.html(f'<b>{title}</b><div class="muted" style="font-size:.88rem;margin-top:.3rem;min-height:2.7rem">{text}</div>')
             if st.button("Start", key=f"start_{kind}", width="stretch", type="secondary" if kind == "normal" else "primary"):
                 clicked = kind
+    with st.container(border=True, key="card_flood"):
+        text, button = st.columns([4, 1.2], vertical_alignment="center")
+        text.html('<b>Flooding the bank (DDoS)</b><div class="muted" style="font-size:.88rem;margin-top:.3rem">200 computers call '
+                  'the bank at once, so that nobody else gets through. Meanwhile, four real customers try to sign in.</div>')
+        if button.button("Start", key="start_flood", width="stretch", type="primary"):
+            clicked = "flood"
     area = st.empty()  # one place for the running and the finished demo, so the old one never stays below the new one
     if clicked:
         still_working()
-        run(clicked, guard, area)
+        (run_flood(area) if clicked == "flood" else run(clicked, guard, area))
     if "demo" in st.session_state:
         with area.container():
-            result(st.session_state.demo)
+            (flood_result if st.session_state.demo["kind"] == "flood" else result)(st.session_state.demo)
     elif not clicked:
         st.caption("Every click picks another customer by chance. Attacks also come in quieter versions that are harder "
                    "to catch. The Test results page shows how BankGuard does on those.")
@@ -96,6 +102,42 @@ def run(kind: str, guard: dict, screen):
             steps += live_attack.play(parts[-1][1][:1], customers, tokens=tokens)
             note = f"Try {len(steps)}: the visitor came back after BankGuard shut them out."
     st.session_state.demo = {"kind": kind, "steps": steps, "case": case, "night": guard["closed"], "note": note}
+
+
+def run_flood(screen):
+    st.session_state.pop("demo", None)
+    try:
+        for f in flood.run():
+            screen.html(flood_log(f))
+    except (FileNotFoundError, ValueError):
+        st.error("The demo customers are missing. Close BankGuard and double-click \u201cReset demo\u201d in the folder windows.")
+        return
+    st.session_state.demo = {"kind": "flood", "flood": f}
+
+
+def flood_log(f: flood.Flood) -> str:
+    rows = [("Requests sent by the 200 computers", f"{f.sent:,}", ""), ("Refused by the shield", f"{f.refused:,}", "green"),
+            ("Answered", f"{f.sent - f.refused:,}", "")]
+    rows += [(f"Real customer {i} signs in from home", f"Let in after {wait:.1f} seconds" if status in (200, 202)
+              else "Did not get in", "green" if status in (200, 202) else "red") for i, (status, wait) in enumerate(f.waits, 1)]
+    return (f'<div class="card"><b>Flooding the bank</b> {badge("Finished") if f.done else badge("Running", "amber")}'
+            '<table class="plain" style="margin-top:.6rem">' + "".join(
+                f'<tr><td>{what}</td><td class="right">{badge(value, colour)}</td></tr>' for what, value, colour in rows)
+            + "</table></div>")
+
+
+def flood_result(demo: dict):
+    f = demo["flood"]
+    left, right = st.columns([1.7, 1], gap="medium")
+    left.html(flood_log(f))
+    with right.container(border=True, key="card_result"):
+        inside = sum(status in (200, 202) for status, _ in f.waits)
+        st.html(badge("Bank stayed open", "green") if inside == len(f.waits) else badge("Some customers had to wait", "amber"))
+        st.subheader(f"{inside} of {len(f.waits)} customers got in", anchor=False)
+        st.text("The bank refused the flood before it did any work for it, and served the customers it knows first.")
+        if st.button("See the flood", type="primary", width="stretch"):
+            st.switch_page(st.session_state.pages["protection"])
+        st.caption("Real floods can be thousands of times bigger. Then the internet provider has to help.")
 
 
 def find_case(events: list) -> dict | None:

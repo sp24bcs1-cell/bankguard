@@ -43,11 +43,13 @@ function notice(text, kind = "") {
 $("sign-in").addEventListener("submit", async (event) => {
   event.preventDefault();
   const username = $("username").value.trim(), password = $("password").value;
+  const start = performance.now();
   const { code, data } = await api("POST", "/login", { username, password });
+  const seconds = (performance.now() - start) / 1000;
   if (code === 200) await enter(data.access_token);
   else if (code === 202) askForCode({ id: data.challenge_id, path: "/login/otp" });
   else notice(problem(data), "bad");
-  tell("login", { username, password, code });
+  tell("login", { username, password, code, seconds });
 });
 
 function askForCode(next) {

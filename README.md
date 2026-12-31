@@ -83,8 +83,8 @@ Keep the black window open: one-time codes appear there, and closing it stops ev
 | Overview | is the bank under attack, and what should happen next |
 | Alerts | one case at a time: what happened, what to do now, where it came from, the evidence, the AI report |
 | Attack origins | a world map of real attackers and of this bank's cases, and who runs any internet address |
-| Protection | who is on duty, what BankGuard may do alone, and buttons to undo it |
-| Live demo | start a normal customer or one of the five attacks with a button, by day or at night |
+| Protection | who is on duty, what BankGuard may do alone, buttons to undo it, and floods of requests |
+| Live demo | start a normal customer or one of the five attacks with a button, by day or at night, or a flood from 200 computers |
 | How it works | the idea in four steps, without technical words |
 | Test results | the measured numbers from the folder `results`, simulated and real |
 
@@ -102,10 +102,11 @@ and watch the dashboard in a second window.
 The same without the icon, each in its own window with `(venv)` active:
 
 ```
-uvicorn app.main:app                               (the bank and its website, also shows the one-time codes)
+python -m app.serve                                (the bank and its website, also shows the one-time codes)
 streamlit run dashboard.py                         (the dashboard)
 python -m simulator.live_attack brute_force        (attacks, see --help for the others)
 python -m simulator.security_check                 (security tests against your own API)
+python -m simulator.flood                          (200 computers flood your own bank, 12 seconds)
 ```
 
 The demo history is a month of simulated customers and 15 simulated attacks. Every event went through
@@ -126,6 +127,7 @@ python -m app.check_groq
 | `detection/engine.py` | turns events into sessions and measurements, used offline and live |
 | `detection/rules.py`, `risk.py`, `features.py` | rules, risk formula, feature choice |
 | `app/guard.py` | what BankGuard does when nobody answers, and how to undo it |
+| `app/clean.py`, `app/schemas.py`, `app/shield.py`, `app/serve.py` | the door in front: clean input, limits for every request, floods, slow connections |
 | `app/origin.py`, `app/evidence.py`, `detection/networks.py` | where an attack came from, the evidence file, who runs a network |
 | `bank_site/`, `simulator/desk.py` | the bank's website, and the attacker's desk beside it |
 | `simulator/` | normal customers, attacks, dataset, live attack player, security check |
@@ -145,6 +147,8 @@ python -m app.check_groq
   computers. Only the network's owner knows its customer, and only tells the authorities.
 - The list of network owners is a copy from the day it was built (`tools/build_networks.py`), so it ages.
 - Rate limits and session state live in the memory of one process.
+- The protection against floods works inside the bank's own server. A flood that fills the whole internet
+  line has to be stopped before it arrives, by the internet provider or a filtering service.
 - There is no real SMS provider and no cloud deployment.
 
 ## Credits

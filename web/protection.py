@@ -1,20 +1,23 @@
-"""What BankGuard may do without a person, and how to undo it."""
+"""What BankGuard may do without a person, and how to undo it. And how it handles floods of requests."""
+from datetime import datetime
+from html import escape
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
 from detection.risk import CRITICAL, HIGH, MEDIUM
 from . import words
 from .bank import api, still_working
-from .style import badge, bullets, header
+from .style import INK, badge, bullets, chart, header, legend
 
 RESULTS = Path(__file__).parent.parent / "results"
 WAITS = [1, 2, 5, 10, 15, 30, 60]
 
 
 def page():
-    header("Protection", "What BankGuard does when a person is needed but nobody answers.")
+    header("Protection", "What BankGuard does when nobody answers, and when somebody floods the bank with requests.")
     desk()
     left, right = st.columns([1.5, 1], gap="medium")
     with left.container(border=True, key="card_degrees", height="stretch"):
@@ -25,6 +28,7 @@ def page():
         st.subheader("How often does that go wrong?", anchor=False)
         bullets(mistakes())
         st.caption("Measured with new simulated customers that the models had never seen.")
+    traffic()
 
 
 @st.fragment(run_every="10s")
@@ -81,6 +85,55 @@ def row(title: str, what: str, button: str, path: str, tip: str):
         still_working()
         api("POST", path)
         st.rerun(scope="fragment")
+
+
+# --- floods -------------------------------------------------------------------------------
+@st.fragment(run_every="5s")
+def traffic():
+    s = api("GET", "/shield").json()
+    left, right = st.columns([1.5, 1], gap="medium")
+    with left.container(border=True, key="card_traffic", height="stretch"):
+        st.html(badge("Flood right now", "red") if s["flood"] else badge("No flood", "green"))
+        st.subheader("Floods of requests (DoS and DDoS)", anchor=False)
+        st.text(f"BankGuard has refused {s['flood']['refused']:,} requests {words.came_from(s['flood'])}. Customers are served "
+                "first." if s["flood"] else
+                "In a flood, somebody sends so many requests that the bank has no time left for its customers.")
+        legend({"Served": "#d4d4d4", "Refused": INK})
+        chart(bars(s["steps"], s["window"]), 190)
+        st.caption(f"Requests per {s['window']} seconds, over the last 10 minutes.")
+    with right.container(border=True, key="card_floods", height="stretch"):
+        st.subheader("The last floods", anchor=False)
+        if s["last"]:
+            st.html('<table class="plain"><tr><th>When</th><th>Refused</th><th class="right">Lasted</th></tr>' + "".join(
+                f'<tr><td class="when">{escape(words.local_time(f, "started_at"))}</td><td>{f["refused"]:,}<br><span class="muted">'
+                f'{words.came_from(f)}</span></td><td class="right">{lasted(f)}</td></tr>' for f in s["last"]) + "</table>")
+        else:
+            st.html('<div class="muted">None yet. You can start one on the Live demo page.</div>')
+        st.subheader("How the bank stays open", anchor=False)
+        bullets([f"Nobody may send more than {s['limits']['visitor']} requests in {s['window']} seconds. Who goes on after that "
+                 f"has to wait {s['limits']['break_minutes']} minutes.",
+                 f"In a flood, customers come first: whoever is signed in, and the {s['known']} addresses that the bank knows "
+                 "well. Strangers share the rest."])
+        st.caption("A flood that is bigger than the bank's internet line has to be stopped by the internet provider.")
+
+
+def bars(steps: list[dict], window: int) -> alt.Chart:
+    df = pd.DataFrame(steps).rename(columns={"answered": "Served", "refused": "Refused"})
+    df["minutes"] = -df["seconds_ago"] / 60
+    df = df.melt("minutes", ["Served", "Refused"], "what", "requests")
+    return alt.Chart(df).mark_bar(size=6, orient="vertical").encode(
+        x=alt.X("minutes:Q", title=None, scale=alt.Scale(domain=[-10, window / 60], nice=False),
+                axis=alt.Axis(grid=False, values=[-10, -8, -6, -4, -2, 0],
+                              labelExpr="datum.value === 0 ? 'now' : -datum.value + ' min ago'")),
+        y=alt.Y("requests:Q", title=None, stack="zero", axis=alt.Axis(tickCount=4)),
+        color=alt.Color("what:N", legend=None, scale=alt.Scale(domain=["Served", "Refused"], range=["#d4d4d4", INK])),
+        order=alt.Order("what:N", sort="descending"),
+        tooltip=[alt.Tooltip("what:N", title="Requests"), alt.Tooltip("requests:Q", title="Number", format=",")])
+
+
+def lasted(f: dict) -> str:
+    seconds = (datetime.fromisoformat(f["ended_at"]) - datetime.fromisoformat(f["started_at"])).total_seconds()
+    return f"{max(seconds, 1):.0f} s" if seconds < 90 else f"{seconds / 60:.0f} min"
 
 
 def degrees() -> str:

@@ -6,7 +6,7 @@
   const start = await fetch("/desk");
   if (!start.ok) return;
   const scenes = await start.json();
-  let scene = null, next = 0, tries = [], busy = false;
+  let scene = null, next = 0, tries = [], busy = false, flooding = false;
 
   // --- small helpers. Text always goes in as text, never as HTML ---
   const make = (tag, text = "", kind = "") => Object.assign(document.createElement(tag), { textContent: text, className: kind });
@@ -28,14 +28,46 @@
   desk.hidden = false;
   document.body.classList.add("with-desk");
 
+  // --- the flood: this page plays 200 computers at once. It can only reach the bank that it came from ---
+  const counts = make("div", "", "counts");
+
+  function showCounts(f) {
+    const line = (what, number, kind = "") => { const l = make("p", what); l.append(make("b", number.toLocaleString("en-US"), kind)); return l; };
+    counts.replaceChildren(line("Requests sent", f.sent), line("Refused by the shield", f.refused, "good"), line("Answered", f.sent - f.refused));
+  }
+
+  async function flood() {
+    if (flooding) return;
+    flooding = true;
+    const f = { sent: 0, refused: 0 }, end = Date.now() + scene.flood.seconds * 1000, bots = scene.flood.bots;
+    const bot = async () => {
+      while (Date.now() < end) {
+        const from = `198.51.100.${1 + Math.floor(Math.random() * bots)}`;
+        try {
+          const answer = await fetch("/", { cache: "no-store", headers: { "x-client-ip": from, "x-device": "botnet" } });
+          await answer.text();
+          if (answer.status === 429 || answer.status === 503) f.refused += 1;
+        } catch { f.refused += 1; }  // the bank did not even open the connection
+        f.sent += 1;
+      }
+    };
+    const clock = setInterval(() => showCounts(f), 200);
+    draw();
+    await Promise.all([1, 2, 3, 4, 5].map(bot));  // a browser opens 6 connections, and one stays free for the customer
+    clearInterval(clock);
+    showCounts(f);
+    flooding = false;
+    if (scene.flood) draw();
+  }
+
   async function open(kind) {
-    if (busy) return;
+    if (busy || flooding) return;
     busy = true;
     const answer = await fetch(`/desk/${kind}?avoid=${encodeURIComponent(scene?.victim || "")}`);
     const data = await answer.json();
     busy = false;
     if (!answer.ok) return body.replaceChildren(make("p", data.detail, "warn"));
-    scene = data; next = 0; tries = [];
+    scene = data; next = 0; tries = []; counts.replaceChildren();
     for (const b of picker.children) b.classList.toggle("on", b.dataset.kind === kind);
     leave();
     let copied = null;
@@ -79,6 +111,11 @@
       }));
       parts.push(box(scene.kind === "brute_force" ? "Your guesses" : "Your stolen list", list));
     }
+    if (scene.flood) {
+      const go = button(flooding ? "The flood is running" : "Start the flood", "do", flood);
+      go.disabled = flooding;
+      parts.push(go, counts);
+    }
     if (scene.payment && (scene.kind !== "impossible_travel" || !$("account").hidden)) {
       const pay = button(`Fill in the payment: Rs ${scene.payment.amount.toLocaleString("en-US")} to ${scene.payment.payee}`, "do", () => {
         [$("payee").value, $("amount").value] = [scene.payment.payee, scene.payment.amount];
@@ -111,14 +148,16 @@
     }
   }
 
+  const slow = (seconds) => seconds < 10 ? seconds.toFixed(1) : Math.round(seconds);
   const LOGIN = { 200: ["You are in", "good"], 202: ["Code needed", "warn"], 401: ["Wrong", ""], 403: ["You are blocked", "bad"],
-                  429: ["Too many tries", "bad"] };
+                  429: ["Too many tries", "bad"], 503: ["Bank too busy", "bad"] };
   const PAYMENT = { completed: ["Sent", "good"], otp_required: ["Code needed", "warn"], frozen: ["On hold", "bad"] };
 
   document.addEventListener("bank", ({ detail: d }) => {
     if (!scene) return;
     if (d.action === "login") {
-      const [answer, kind] = LOGIN[d.code] || ["No answer", "bad"];
+      let [answer, kind] = LOGIN[d.code] || ["No answer", "bad"];
+      if (scene.flood) answer += ` after ${slow(d.seconds)} s`;
       tries.push({ what: `${tries.length + 1}. Login as ${d.username}`, answer, kind });
       const login = scene.logins[next];
       if (login && login.username === d.username && login.password === d.password) {

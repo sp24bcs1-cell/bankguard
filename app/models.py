@@ -101,6 +101,19 @@ class BlockedAddress(Base):
     until: Mapped[datetime] = mapped_column(DateTime)
 
 
+class Flood(Base):
+    """A time in which somebody sent far too many requests (app/shield.py). One line per flood, not per request."""
+
+    __tablename__ = "floods"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    ended_at: Mapped[datetime] = mapped_column(DateTime)
+    refused: Mapped[int] = mapped_column(Integer)   # requests that got no further than the shield
+    visitors: Mapped[int] = mapped_column(Integer)  # addresses they came from
+    peak: Mapped[int] = mapped_column(Integer)      # most refusals in 10 seconds
+    busiest: Mapped[str] = mapped_column(String(45), default="")  # the address with the most refusals
+
+
 class GuardSettings(Base):
     """One row: how long BankGuard waits for a person."""
 

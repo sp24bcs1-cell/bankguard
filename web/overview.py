@@ -7,7 +7,7 @@ import streamlit as st
 
 from .bank import api
 from .style import GREY, INK, badge, cards, chart, header, legend, number_card
-from .words import RESULTS, headline, local_time, money, rupees, short, zone
+from .words import RESULTS, came_from, headline, local_time, money, rupees, short, zone
 
 RANGES = {"30 days": 30, "7 days": 7, "24 hours": 1}
 
@@ -22,7 +22,10 @@ def page():
 @st.fragment(run_every="10s")
 def news():
     stats, alerts = api("GET", "/stats").json(), api("GET", "/alerts").json()
-    status(stats, alerts)
+    if stats["flood"]:
+        flood(stats["flood"])
+    if not stats["flood"] or any(a["status"] == "open" for a in alerts):  # never "everything is calm" during a flood
+        status(stats, alerts)
     watch(stats["guard"])
     numbers(stats)
     activity(stats["hours"])
@@ -48,6 +51,20 @@ def status(stats: dict, alerts: list[dict]):
         if button.button("Open the case", type="primary", width="stretch"):
             st.session_state.chosen = first["id"]
             st.switch_page(st.session_state.pages["alerts"])
+
+
+def flood(f: dict):
+    """Somebody tries to drown the bank in requests. The person needs to know that it is handled, and when it is not."""
+    with st.container(border=True, key="card_flood"):
+        text, button = st.columns([4, 1.1], vertical_alignment="center")
+        text.html(f'{badge("Flood right now", "red")}<h2 style="margin:.6rem 0 .2rem">Somebody is flooding the bank with '
+                  f'requests</h2><div>BankGuard has refused {f["refused"]:,} requests {came_from(f)}. Customers are served '
+                  'first, so they still get in.</div>'
+                  '<div class="muted" style="margin-top:.2rem">What to do: nothing for now. If it goes on for more than 10 '
+                  "minutes, call the bank's internet provider. A very big flood has to be stopped before it reaches the "
+                  "bank.</div>")
+        if button.button("See the flood", type="primary", width="stretch"):
+            st.switch_page(st.session_state.pages["protection"])
 
 
 def watch(guard: dict):

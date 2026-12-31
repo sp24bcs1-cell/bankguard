@@ -10,7 +10,7 @@ from detection import ml
 from detection.engine import Engine, Ev
 from detection.geo import COUNTRIES
 from detection.risk import band, risk_score
-from . import config, models
+from . import clean, config, models
 
 FIELDS = ("timestamp", "event_type", "username", "ip", "device", "country", "amount_paisa", "payee")
 
@@ -28,11 +28,11 @@ def client_info(request: Request) -> tuple[str, str, str]:
     country = ""
     if config.SIMULATION_MODE:
         # Only for our simulator: headers let it pretend to be other IPs, devices and countries.
-        ip = request.headers.get("x-client-ip", ip)
+        ip = clean.address(request.headers.get("x-client-ip", "")) or ip
         device = request.headers.get("x-device", device)
         country = request.headers.get("x-country", "")
     # SQLite does not enforce String(45), so cut here. Unknown countries become "".
-    return ip[:45], device[:100], country if country in COUNTRIES else ""
+    return ip[:45], clean.line(device, 100), country if country in COUNTRIES else ""
 
 
 def client_port(request: Request) -> int | None:

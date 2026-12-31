@@ -20,3 +20,6 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 # The background check that acts when no analyst answers (app/guard.py). Only the tests turn it off.
 GUARD = os.getenv("GUARD", "1") == "1"
+
+# Protection against floods of requests (app/shield.py). Only simulator/flood.py turns it off, to compare.
+SHIELD = os.getenv("SHIELD", "1") == "1"

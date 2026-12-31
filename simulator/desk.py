@@ -68,7 +68,16 @@ SCENES = {
                   "Press Fill in the payment. It sends a lot of money to your helper.",
                   "Press Send."],
         "watch": "BankGuard sees a payment from a computer that never signed in. A login does not jump to another place."},
+    "flood": {
+        "title": "Flooding the bank (DDoS)", "story": "You control 200 hijacked computers. They all call the bank at once, so that "
+                                                      "no customer gets through.",
+        "steps": ["Press Start the flood. It stops by itself after 20 seconds.",
+                  "While it runs, press Sign in. For that you are a real customer, at home.",
+                  "Look at the Overview page of the dashboard."],
+        "watch": "The bank refuses the flood and serves its own customers first, so you still get in."},
 }
+BOTS = 200          # made-up addresses for the flood
+FLOOD_SECONDS = 20
 
 
 def only_in_the_demo():
@@ -116,10 +125,11 @@ def set_up(kind: str, avoid: str = "", db: Session = Depends(get_db)):
     places += [{"label": f"Rented server, {country_name(c)}", "country": str(c), "ip": free_server(rng, db)} for c in abroad]
     devices = [] if many else [{"label": "The customer's own phone", "device": victim.devices[0]}]
     devices.append({"label": "Your own computer, new to the bank", "device": random_device(rng)})
-    at_home = kind in ("normal", "fraudulent_transfer")
+    at_home = kind in ("normal", "fraudulent_transfer", "flood")
     return {**SCENES[kind], "kind": kind, "victim": "" if many else victim.username, "places": places, "devices": devices,
             "place": 0 if at_home else len(places) - len(abroad), "device": 0 if at_home else len(devices) - 1,
             "logins": stolen(kind, rng, customers, victim), "payment": payment(kind, rng, customers, victim),
+            "flood": {"bots": BOTS, "seconds": FLOOD_SECONDS} if kind == "flood" else None,
             # The real customer signs in at home, a moment before the thief comes.
             "home_login": {"username": victim.username, "password": victim.password}
                           if kind in ("impossible_travel", "session_hijacking") else None}
@@ -146,7 +156,7 @@ def stolen(kind: str, rng, customers: dict, victim) -> list[dict]:
 
 
 def payment(kind: str, rng, customers: dict, victim) -> dict | None:
-    if kind in ("brute_force", "credential_stuffing"):
+    if kind in ("brute_force", "credential_stuffing", "flood"):
         return None
     if kind == "normal":
         return {"payee": victim.payees[0], "amount": int(victim.usual_amount)}

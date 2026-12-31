@@ -23,6 +23,9 @@ def api(method: str, path: str, **kwargs):
         forget("You were signed out after 15 minutes without activity. Please sign in again.")
     if r.status_code == 403:
         forget("This account is not an analyst, or this computer is blocked.")
+    if r.status_code in (429, 503) and "token" in st.session_state:  # the bank limits its analysts, too
+        st.warning("The bank is very busy, or you clicked too often. Please wait a minute and try again.")
+        st.stop()
     return r
 
 
@@ -85,7 +88,8 @@ def enter_password():
                 st.session_state.challenge = r.json()["challenge_id"]
                 st.session_state.name = name.strip().lower()
                 st.rerun()
-            st.error("Too many attempts. Try again later." if r.status_code == 429 else "Wrong username or password.")
+            st.error({429: "Too many attempts. Try again later.", 503: "The bank is very busy. Please try again in a moment."}
+                     .get(r.status_code, "Wrong username or password."))
 
 
 def enter_code():

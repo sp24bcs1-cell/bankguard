@@ -1,7 +1,20 @@
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from zxcvbn import zxcvbn
+
+from . import clean
+
+SIMPLE_NAME = r"^[A-Za-z0-9_]+$"
+
+
+class Form(BaseModel):
+    """What every request body has in common.
+
+    extra="forbid": a field we did not ask for is an error. Somebody who sends "role": "analyst" while
+    registering is testing whether we are careless. strict: a number must be a number, not "100" or true.
+    """
+    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 def fits_bcrypt(password: str) -> str:
@@ -12,12 +25,12 @@ def fits_bcrypt(password: str) -> str:
 
 
 Password = Annotated[str, AfterValidator(fits_bcrypt)]
-Username = Annotated[str, AfterValidator(str.lower)]  # Alice and alice are the same customer
+Username = Annotated[str, AfterValidator(clean.username)]  # Alice and alice are the same customer
 OtpCode = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
 
 
-class RegisterIn(BaseModel):
-    username: Username = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_]+$")
+class RegisterIn(Form):
+    username: Username = Field(min_length=3, max_length=50, pattern=SIMPLE_NAME)
     password: Password = Field(min_length=15)  # NIST SP 800-63B-4: 15 when it is the only factor
 
     @field_validator("password")
@@ -40,26 +53,27 @@ class StaffIn(RegisterIn):
         return password
 
 
-class LoginIn(BaseModel):
-    # Looser than RegisterIn on purpose: odd usernames are attack attempts we want in the log.
+class LoginIn(Form):
+    # Looser than RegisterIn on purpose: odd usernames are attack attempts we want in the log. clean.username
+    # makes them harmless first.
     username: Username = Field(max_length=50)
     password: Password
 
 
-class OtpIn(BaseModel):
-    challenge_id: str = Field(max_length=32)
+class OtpIn(Form):
+    challenge_id: str = Field(max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     code: OtpCode
 
 
-class TransferIn(BaseModel):
-    payee: Username = Field(max_length=50)
+class TransferIn(Form):
+    payee: Username = Field(max_length=50, pattern=SIMPLE_NAME)
     amount_paisa: int = Field(gt=0, le=100_000_000)  # at most Rs 1,000,000 per transfer
 
 
-class GuardIn(BaseModel):
+class GuardIn(Form):
     closed: bool
     wait_minutes: int = Field(ge=1, le=60)
 
 
-class DecisionIn(BaseModel):
+class DecisionIn(Form):
     decision: Literal["confirm_attack", "false_alarm"]

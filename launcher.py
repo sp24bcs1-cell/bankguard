@@ -17,7 +17,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).parent
 BANK, DASHBOARD = "http://127.0.0.1:8000", "http://127.0.0.1:8501"
-SERVE_BANK = ["uvicorn", "app.main:app", "--port", "8000", "--log-level", "warning"]
+SERVE_BANK = ["app.serve"]
 SERVE_DASHBOARD = ["streamlit", "run", "dashboard.py", "--server.port", "8501", "--server.headless", "true",
                    "--logger.level", "error"]
 

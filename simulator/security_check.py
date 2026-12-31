@@ -52,8 +52,10 @@ def main():
 
     attacker = {"x-client-ip": random_ip()}
     codes = [post("/login", {"username": name, "password": f"guess-{i}"}, **attacker).status_code for i in range(15)]
-    check("Brute force", codes[:10] == [401] * 10 and codes[10:] == [429] * 5,
-          f"{codes.count(401)} guesses were checked, then {codes.count(429)} were refused with 429")
+    # 403: nobody is on duty, so BankGuard blocked the address by itself before the limit was reached.
+    check("Brute force", codes.count(401) <= 10 and set(codes[10:]) <= {403, 429} and 200 not in codes,
+          f"{codes.count(401)} guesses were checked, {codes.count(429)} were refused by the limit (429)"
+          f" and {codes.count(403)} because BankGuard had blocked the address (403)")
 
     def seconds(user):
         out = []
@@ -72,7 +74,27 @@ def main():
     r = post("/transfers", {"payee": name, "amount_paisa": -100000}, Authorization=f"Bearer {token}", **home)
     check("Negative transfer", r.status_code == 422, f"answered {r.status_code}")
 
+    codes = [post("/register", {"username": "x" + secrets.token_hex(4), "password": password} | extra, **home).status_code
+             for extra in ({"role": "analyst"}, {"username": "two\nlines"}, {"username": "in\u200bvisible"})]
+    check("Input that does not belong there", codes == [422] * 3,
+          f"an extra field, a line break and an invisible letter answered {codes}")
+
+    codes = [requests.post(API + "/login", data=b"x" * size, headers={"x-client-ip": random_ip()}, timeout=30).status_code
+             for size in (9_000, 1_000_000)]
+    check("Requests that are far too large", codes == [413] * 2, f"9 KB and 1 MB answered {codes}")
+
+    attacker = {"x-client-ip": random_ip()}
+    codes = [post("/login/otp", {"challenge_id": "x" * 22, "code": f"{i:06}"}, **attacker).status_code for i in range(25)]
+    check("Guessing one-time codes", codes[-1] == 429, f"{len(codes) - codes.count(429)} guesses were checked, then "
+          f"{codes.count(429)} were refused with 429")
+
+    attacker, line = {"x-client-ip": random_ip()}, requests.Session()
+    codes = [line.get(API + "/", headers=attacker, timeout=30).status_code for _ in range(130)]
+    check("One computer sends too many requests", codes[0] == 200 and codes[-1] == 429,
+          f"{codes.count(200)} were answered, then {codes.count(429)} were refused with 429")
+
     print(f"\n{sum(results)} of {len(results)} checks passed")
+    print("For a flood from 200 computers, run: python -m simulator.flood")
 
 
 if __name__ == "__main__":

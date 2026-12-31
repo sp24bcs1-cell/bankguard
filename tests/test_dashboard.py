@@ -1,4 +1,5 @@
 """Runs the real dashboard without a browser. The bank's answers are faked."""
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,8 +15,11 @@ from web.alerts import MEASUREMENTS
 
 EVIL = "![x](http://attacker.example/pixel.png)"  # Markdown that would load an image
 GUARD = {"closed": False, "wait_minutes": 5, "on_duty": ["carol"], "waits": True, "paused": [], "blocked": []}
-STATS = {"guard": GUARD, "acted_alone": 0, "hours": [{"hour": "2026-12-28T10:00", "total": 9, "suspicious": 2}], "served": 200, "extra_check": 3,
+STATS = {"flood": None, "guard": GUARD, "acted_alone": 0, "hours": [{"hour": "2026-12-28T10:00", "total": 9, "suspicious": 2}], "served": 200, "extra_check": 3,
          "confirmed": 4, "false_alarms": 1, "open": 1, "stopped_paisa": 6_000_000, "held_paisa": 5_000_000}
+FLOOD = {"started_at": "2026-12-28T10:00:00", "refused": 12345, "visitors": 200, "peak": 9000}
+SHIELD = {"flood": None, "window": 10, "limits": {"visitor": 100, "break_minutes": 5}, "on_a_break": 0, "known": 38,
+          "steps": [{"seconds_ago": s * 10, "answered": 5, "refused": 0} for s in range(59, -1, -1)], "last": []}
 FROZEN = {"id": 7, "payee": "bob", "amount_paisa": 5_000_000, "status": "frozen"}
 
 
@@ -46,11 +50,12 @@ def page(monkeypatch):
     """page("alerts", [alert()]) opens one page as a signed-in analyst. sent holds every request."""
     sent = []
 
-    def start(module, alerts=(), status=200, guard=GUARD, trail=None):
+    def start(module, alerts=(), status=200, guard=GUARD, trail=None, flood=None):
         def answer(method, url, **kwargs):
             path = url.split("8000")[1]
             sent.append((method, path, kwargs.get("json")))
-            body = {"/alerts": list(alerts), "/stats": STATS | {"guard": guard}, "/guard": guard,
+            body = {"/alerts": list(alerts), "/stats": STATS | {"guard": guard, "flood": flood}, "/guard": guard,
+                    "/shield": SHIELD | {"flood": flood, "last": [flood | {"ended_at": "2026-12-28T10:00:40"}] if flood else []},
                     "/alerts/1/origin": trail or origin(), "/session/extend": {"access_token": "new"}}
             return SimpleNamespace(status_code=status, json=lambda: body.get(path, {}))
         monkeypatch.setattr(requests, "request", answer)
@@ -121,6 +126,30 @@ def test_each_button_sends_its_own_decision(page, button, choice):
 def test_highest_risk_comes_first(page):
     app = page("alerts", [alert(id=2, risk=71.0), alert(id=1, risk=95.0)])
     assert app.session_state["chosen"] == 1
+
+
+def test_overview_is_never_calm_during_a_flood(page):
+    text = html_on(page("overview", flood=FLOOD))
+    assert "refused 12,345 requests from 200 computers" in text and "internet provider" in text
+    assert "Everything is calm" not in text
+    assert "1 case needs a decision" in html_on(page("overview", [alert()], flood=FLOOD))
+
+
+def test_protection_shows_floods(page):
+    app = page("protection", flood=FLOOD)
+    assert any("refused 12,345 requests" in t.value for t in app.text)
+    assert "from 200 computers" in html_on(app) and "40 s" in html_on(app)
+    assert any("In a flood" in t.value for t in page("protection").text)
+
+
+def test_a_flood_can_be_started_with_a_button(page, monkeypatch):
+    f = live_demo.flood.Flood(200, Counter({503: 950, 401: 50}), waits=[(202, .4), (200, .5), (503, .1), (200, .4)], done=True)
+    monkeypatch.setattr(live_demo.flood, "run", lambda: iter([f]))
+    app = page("live_demo")
+    app.button(key="start_flood").click().run()
+    text = html_on(app)
+    assert not app.exception and "950" in text and "Let in after 0.4 seconds" in text and "Did not get in" in text
+    assert app.subheader[-1].value == "3 of 4 customers got in"
 
 
 SHUT = {"shut_at": "2026-12-28T10:05:00", "shut_by": "BankGuard",

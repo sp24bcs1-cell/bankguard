@@ -69,6 +69,9 @@ def page():
         bullets(["The computer may ask for a code, put a payment on hold, or shut a visitor out. All of that can be undone.",
                  "Only a person can release the money or stop it for good.",
                  "The AI writer only drafts the report. It gets no names or addresses and takes no decisions."])
+        st.subheader("The door in front", anchor=False)
+        bullets(["Before all of this, every request passes a door. It turns away requests that are too big, too slow or too many, "
+                 "and it cleans the text that strangers type. So the bank stays open when somebody floods it."])
         st.subheader("What it cannot do", anchor=False)
         bullets(["It does not catch every attack, and it sometimes disturbs honest customers. The Test results page shows how "
                  "often."])

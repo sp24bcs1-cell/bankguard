@@ -49,6 +49,7 @@ def test_every_scene_hands_out_what_it_promises(history, client, kind):
     kit = client.get(f"/desk/{kind}").json()
     right = [x for x in kit["logins"] if x["username"] in customers and customers[x["username"]].password == x["password"]]
     assert len(right) == (0 if kind in ("brute_force", "session_hijacking") else 1)
+    assert bool(kit["flood"]) == (kind == "flood")
     if kind == "credential_stuffing":
         assert kit["logins"][-1] == right[0] and len({x["username"] for x in kit["logins"]}) == len(kit["logins"]) == 12
     if kind in ("normal", "fraudulent_transfer"):
@@ -56,7 +57,7 @@ def test_every_scene_hands_out_what_it_promises(history, client, kind):
         assert headers(kit)["x-client-ip"] == victim.home_ip and headers(kit)["x-device"] == victim.devices[0]
         assert (payment["payee"] in victim.payees) == (kind == "normal") and payment["payee"] in customers
         assert payment["amount"] * 100 <= 100_000_000
-    else:
+    elif kind != "flood":
         home = customers[kit["victim"] or kit["logins"][-1]["username"]]
         assert headers(kit)["x-client-ip"].startswith("203.0.113.") and headers(kit)["x-country"] != home.country
 

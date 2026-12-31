@@ -52,6 +52,11 @@ def place(a: dict) -> str:
     return f"from {'the ' if code in WITH_THE else ''}{country_name(code)}" if code else "from an unknown country"
 
 
+def came_from(flood: dict) -> str:
+    n = flood["visitors"]
+    return "from one computer" if n == 1 else f"from {n:,} computers"
+
+
 def many(a: dict) -> bool:
     return a["features"]["accounts_tried"] > 2
 

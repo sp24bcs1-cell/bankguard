@@ -116,6 +116,18 @@ attacker would buy, such as stolen passwords and a rented server.
 41. Why does BankGuard take the average of those two, and not count them as two separate signs?
 42. What does the ablation show? Which group of measurements matters most?
 
+## 10. The door in front (`app/shield.py`, `app/clean.py`, `app/serve.py`)
+
+Every request passes this door before the bank does any work. Try it: scene 7 on the attacker's desk, or
+the button on the Live demo page.
+
+43. What is the difference between validating input and sanitizing it? Where does BankGuard do which?
+44. Input is cleaned. Why does the bank still need parameterised queries?
+45. What is the difference between DoS and DDoS? Why is a limit per computer not enough against the second?
+46. How does the bank decide who is served first in a flood? Who has a disadvantage?
+47. Why does the shield come before the password check, and not after it?
+48. Which flood can this shield not stop, and who can?
+
 ## Hints
 
 1. A stolen database does not reveal passwords. The salt makes equal passwords look different, so one
@@ -187,3 +199,15 @@ attacker would buy, such as stolen passwords and a rented server.
 42. Without place and device, F1 falls from 0.92 to 0.51, and without the payments to 0.84. The other two
     groups change almost nothing on known attacks. But without the group about failed logins, recall on the
     three new attacks falls from 61% to 47%.
+43. Validating refuses what does not have the allowed form, for example an amount below zero (422). Sanitizing
+    makes strange text harmless and keeps it: a line break in the name of a login try becomes `?`, because that
+    try is evidence.
+44. Cleaning can miss something. With a parameter, the database never reads input as a command, whatever is in it.
+45. DoS comes from one computer, DDoS from many at the same time. Each of the many can stay below the limit, so the
+    bank also needs a limit for all strangers together.
+46. First whoever is signed in, and addresses from which a customer signed in on three different days. New customers
+    and customers on a journey have to share the rest with the attackers.
+47. A password check is slow on purpose (about 0.3 seconds), so that stolen hashes are hard to crack. An attacker
+    could use exactly that to keep the bank busy.
+48. One that is bigger than the internet line. The line is full before the bank sees a request. The internet
+    provider or a filtering service has to stop it earlier.

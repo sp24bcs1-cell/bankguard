@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from pathlib import Path as File
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -14,9 +15,10 @@ from sqlalchemy.orm import Session
 from detection.engine import SCORED
 from detection.risk import MEDIUM
 from simulator import desk
-from . import config, evidence, guard, models, origin, otp, report, schemas, security
+from . import clean, config, evidence, guard, models, origin, otp, report, schemas, security
 from .database import SessionLocal, get_db, prepare_tables
 from .monitor import client_info, monitor
+from .shield import Door, shield
 
 
 @asynccontextmanager
@@ -24,9 +26,10 @@ async def lifespan(_: FastAPI):
     prepare_tables()
     with SessionLocal() as db:
         monitor.start(db)
+        shield.learn_customers(db)
     if monitor.detector is None:
         print("No trained model found: running on rules only. Train one with: python -m ml.train")
-    watch = guard.Watch()
+    watch = guard.Watch(shield.upkeep)
     if config.GUARD:
         watch.start()
     yield
@@ -35,6 +38,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="BankGuard Mock Bank", lifespan=lifespan)
 bearer = HTTPBearer()
+
+# Values in the address of a page are input, too. SQLite cannot store a longer number than this.
+Number = Annotated[int, Path(ge=1, le=2**31 - 1)]
+Name = Annotated[str, Path(max_length=50, pattern=schemas.SIMPLE_NAME)]
 
 
 @app.exception_handler(RequestValidationError)
@@ -45,7 +52,7 @@ def validation_error(request: Request, exc: RequestValidationError):
 
 
 # --- the bank's website -------------------------------------------------------------------
-SITE = Path(__file__).parent.parent / "bank_site"
+SITE = File(__file__).parent.parent / "bank_site"
 app.mount("/site", StaticFiles(directory=SITE))
 app.include_router(desk.router)  # answers 404 unless SIMULATION_MODE is on
 
@@ -61,9 +68,12 @@ async def protect_website(request: Request, call_next):
     answer = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith("/site/"):
         answer.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; form-action 'self'"
-        answer.headers["X-Content-Type-Options"] = "nosniff"
         answer.headers["Cache-Control"] = "no-cache"  # ask for a newer version every time
+    answer.headers["X-Content-Type-Options"] = "nosniff"
     return answer
+
+
+app.add_middleware(Door)  # added last, so it is the first thing that a request meets
 
 
 def limit(limiter: security.RateLimiter, key: str):
@@ -97,7 +107,7 @@ def current_analyst(user: models.User = Depends(current_user)):
 # --- accounts -----------------------------------------------------------------------------
 @app.post("/register", status_code=201)
 def register(data: schemas.RegisterIn, request: Request, db: Session = Depends(get_db)):
-    limit(security.register_per_ip, client_info(request)[0])
+    limit(security.register_per_ip, clean.visitor(client_info(request)[0]))
     refuse_blocked(db, request, "register_refused", data.username)
     if db.scalar(select(models.User).where(models.User.username == data.username)):
         raise HTTPException(409, "Username already taken")
@@ -127,7 +137,7 @@ def staff_locked(db: Session, username: str) -> bool:
 
 @app.post("/login")
 def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)):
-    ip = client_info(request)[0]
+    ip = clean.visitor(client_info(request)[0])
     limit(security.login_per_ip, ip)
     limit(security.login_per_account, f"{ip}|{data.username}")
     refuse_blocked(db, request, "login_refused", data.username)
@@ -146,6 +156,7 @@ def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)
     # The person has to prove who they are with a one-time code instead. Staff always need one (PCI
     # DSS 8.4), because an analyst can release frozen money.
     if is_staff or result.band != "low" or user.paused_by:
+        limit(security.code_sent_per_login, f"{ip}|{user.username}")
         return JSONResponse(status_code=202, content={
             "otp_required": True, "challenge_id": otp.create(db, user.username, "login")})
     monitor.record(db, "login_confirmed", user.username, request)
@@ -154,6 +165,7 @@ def login(data: schemas.LoginIn, request: Request, db: Session = Depends(get_db)
 
 @app.post("/login/otp")
 def login_otp(data: schemas.OtpIn, request: Request, db: Session = Depends(get_db)):
+    limit(security.code_try_per_ip, clean.visitor(client_info(request)[0]))
     challenge = otp.check(db, data.challenge_id, data.code, "login")
     if not challenge:
         raise HTTPException(401, "Invalid or expired code")
@@ -272,6 +284,7 @@ def finish(db: Session, transfer: models.Transfer, request: Request):
 @app.post("/transfers/otp")
 def transfer_otp(data: schemas.OtpIn, request: Request,
                  user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    limit(security.code_try_per_ip, clean.visitor(client_info(request)[0]))
     challenge = otp.check(db, data.challenge_id, data.code, "transfer")
     if not challenge or challenge.username != user.username:
         raise HTTPException(401, "Invalid or expired code")
@@ -329,13 +342,14 @@ def stats(_: models.User = Depends(current_analyst), db: Session = Depends(get_d
         "confirmed": decided.get("confirmed", 0), "false_alarms": decided.get("false_alarm", 0),
         "open": db.scalar(select(func.count()).where(alert.status == "open")),
         "acted_alone": db.scalar(select(func.count()).where(alert.shut_by == guard.MYSELF, alert.created_at >= since)),
-        "guard": guard.overview(db),
+        "guard": guard.overview(db), "flood": shield.overview(db)["flood"],
         "stopped_paisa": db.scalar(select(money("rejected")).where(transfer.created_at >= since)),
         "held_paisa": db.scalar(select(money("frozen")))}
 
 
 @app.post("/alerts/{alert_id}/report")
-def make_report(alert_id: int, _: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+def make_report(alert_id: Number, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    limit(security.report_per_analyst, analyst.username)
     alert = get_alert(db, alert_id)
     alert.report, alert.report_source = report.write_report(alert, session_transfers(db, alert))
     db.commit()
@@ -343,7 +357,7 @@ def make_report(alert_id: int, _: models.User = Depends(current_analyst), db: Se
 
 
 @app.post("/alerts/{alert_id}/decision")
-def decide(alert_id: int, data: schemas.DecisionIn, request: Request,
+def decide(alert_id: Number, data: schemas.DecisionIn, request: Request,
            analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
     """The human decision. False alarm releases a frozen transfer and gives the account back. A confirmed
     attack rejects the transfer and shuts the attacker out, if BankGuard has not done that already."""
@@ -375,20 +389,27 @@ def decide(alert_id: int, data: schemas.DecisionIn, request: Request,
 
 
 @app.get("/alerts/{alert_id}/origin")
-def where_from(alert_id: int, _: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+def where_from(alert_id: Number, _: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
     return origin.trace(db, get_alert(db, alert_id))
 
 
 @app.get("/alerts/{alert_id}/evidence")
-def get_evidence(alert_id: int, request: Request, analyst: models.User = Depends(current_analyst),
+def get_evidence(alert_id: Number, request: Request, analyst: models.User = Depends(current_analyst),
                  db: Session = Depends(get_db)):
     """A ZIP for the authorities. It holds names and addresses, so every download is written down."""
+    limit(security.evidence_per_analyst, analyst.username)
     alert = get_alert(db, alert_id)
     seen(db, analyst)
     content = evidence.pack(db, alert, session_transfers(db, alert), analyst.username)
     monitor.record(db, "evidence_exported", analyst.username, request)
     return Response(content, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="bankguard-case-{alert_id}.zip"'})
+
+
+# --- protection against floods ------------------------------------------------------------
+@app.get("/shield")
+def shield_state(_: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+    return shield.overview(db)
 
 
 # --- protection when nobody is there ------------------------------------------------------
@@ -408,7 +429,7 @@ def change_guard(data: schemas.GuardIn, request: Request, analyst: models.User =
 
 
 @app.post("/accounts/{username}/resume")
-def resume_account(username: str, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+def resume_account(username: Name, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
     """After the customer proved who they are and chose a new password."""
     user = db.scalar(select(models.User).where(models.User.username == username, models.User.paused_by.is_not(None)))
     if not user:
@@ -420,7 +441,7 @@ def resume_account(username: str, analyst: models.User = Depends(current_analyst
 
 
 @app.post("/blocked/{block_id}/remove")
-def unblock(block_id: int, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
+def unblock(block_id: Number, analyst: models.User = Depends(current_analyst), db: Session = Depends(get_db)):
     block = db.get(models.BlockedAddress, block_id)
     if not block:
         raise HTTPException(404, "This address is not blocked")
